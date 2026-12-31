@@ -119,35 +119,37 @@ int main (int argc, char** argv)
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (2);
-    std::cout << "Prueba de robustez: segundo golpe con distintas intensidades.\n";
-    std::cout << "Resta espectral: 0.70, 0.80 y 0.90 (original). Rearme: 1.5x, 8 ms, 2 ms.\n";
+    std::cout << "Barrido de intensidad: cantidad de onsets y clasificacion del segundo golpe.\n";
+    std::cout << "Rearme: 1.5x, 8 ms, 2 ms.\n";
     const double amounts[] = { 0.70, 0.80, 0.90 };
-    const double gains[] = { 0.50, 0.75, 1.00, 1.25 };
-    const int gaps[] = { -1, 38, 40, 42, 44, 50, 60 };
+    const double gains[] = { 0.50, 0.65, 0.75, 0.85, 1.00, 1.15, 1.25 };
+    const int gaps[] = { 38, 40, 42, 44, 50 };
     static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
-    std::cout << "\nResta\tGap\tGain2\tOnset\tClase\tKickScore\tSnareScore\tf0\tRMS\n";
+    std::cout << "\nResta\tGap\tGain2\tNOnsets\tOnset1\tClase1\tOnset2\tClase2\tf0_2\n";
     for (double amount : amounts)
     for (double gain : gains)
     for (int gap : gaps)
     {
-        if (gap < 0 && gain != 1.0) continue;
         const Result x = run (src, gap, gain, 8.0, 2.0, 1.5, amount);
-        if (x.rows.empty())
-        {
-            std::cout << amount << '\t' << (gap < 0 ? 0 : gap) << '\t' << gain << "\tSIN_ONSET\n";
-            continue;
-        }
-        for (const auto& d : x.rows)
+        auto getClass = [&] (const std::array<double, 14>& d) -> const char*
         {
             const double scores[] = { d[7], d[8], d[9], d[10], d[11] };
             int best = 0;
             for (int c = 1; c < 5; ++c)
                 if (scores[c] > scores[best]) best = c;
-            const char* cls = scores[best] >= 0.35 ? names[best] : "SIN_DISPARO";
-            std::cout << amount << '\t' << (gap < 0 ? 0 : gap) << '\t' << gain << '\t'
-                      << (1000.0 * d[0] / src.sampleRate) << '\t' << cls << '\t'
-                      << d[7] << '\t' << d[8] << '\t' << d[13] << '\t' << d[12] << '\n';
-        }
+            return scores[best] >= 0.35 ? names[best] : "SIN_DISPARO";
+        };
+        std::cout << amount << '\t' << gap << '\t' << gain << '\t' << x.rows.size() << '\t';
+        if (!x.rows.empty())
+            std::cout << (1000.0 * x.rows[0][0] / src.sampleRate) << '\t' << getClass (x.rows[0]);
+        else
+            std::cout << "-\tSIN_ONSET";
+        std::cout << '\t';
+        if (x.rows.size() > 1)
+            std::cout << (1000.0 * x.rows[1][0] / src.sampleRate) << '\t' << getClass (x.rows[1]) << '\t' << x.rows[1][13];
+        else
+            std::cout << "-\tNO_DETECTADO\t-";
+        std::cout << '\n';
     }
     return 0;
 }
