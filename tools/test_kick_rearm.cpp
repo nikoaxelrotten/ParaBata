@@ -151,7 +151,7 @@ Result run (const Wav& src, int gapMs, double secondGain, double secondOffsetMs,
 }
 int main (int argc, char** argv)
 {
-    if (argc < 2) { std::cout << "Uso: test_kick_rearm.exe \"ruta\\al\\kick.wav\"\n"; return 2; }
+    if (argc < 2) { std::cout << "Uso: test_kick_rearm.exe \"kick.wav\" [\"snare.wav\"] [\"tom.wav\"]\n"; return 2; }
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (5);
@@ -203,6 +203,31 @@ int main (int argc, char** argv)
                       << " aislado=" << (isolated.allHits.empty() ? "NINGUNO" : clsName (isolated.allHits[0].second))
                       << " doble_evento2=" << (repeated.allHits.size() < 2 ? "NO_DETECTADO" : clsName (repeated.allHits[1].second))
                       << " onsets=" << repeated.rows.size() << "\n";
+        }
+    }
+    // Optional real-sample controls. Synthetic snare/tom above are exploratory only.
+    for (int arg = 2; arg < std::min (argc, 4); ++arg)
+    {
+        Wav control;
+        if (! readWav (argv[arg], control)) continue;
+        const char* label = arg == 2 ? "MUESTRA REAL CAJA" : "MUESTRA REAL TOM";
+        std::cout << "\n=== " << label << " ===\n";
+        for (double floor : { 0.0, 0.01 })
+        {
+            const Result isolated = run (control, -1, 1.0, 0.0, 8.0, 8.0, 2.0, 1.5, 0.90, floor);
+            const Result repeated = run (control, 42, 1.0, 0.0, 8.0, 8.0, 2.0, 1.5, 0.90, floor);
+            auto clsName = [] (int cls) { return cls == pb::Kick ? "KICK" : cls == pb::Snare ? "SNARE" : cls == pb::Toms ? "TOMS" : cls == pb::Hat ? "HAT" : "CYM"; };
+            std::cout << "piso=" << floor << " aislado=";
+            if (isolated.allHits.empty()) std::cout << "NINGUNO";
+            else std::cout << clsName (isolated.allHits[0].second);
+            std::cout << " doble_onsets=" << repeated.rows.size() << " clases=";
+            if (repeated.allHits.empty()) std::cout << "NINGUNA";
+            else for (size_t h = 0; h < repeated.allHits.size(); ++h)
+            {
+                if (h) std::cout << ",";
+                std::cout << clsName (repeated.allHits[h].second);
+            }
+            std::cout << "\n";
         }
     }
     return 0;
