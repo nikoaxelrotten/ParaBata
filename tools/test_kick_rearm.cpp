@@ -81,11 +81,12 @@ Result run (const Wav& src, int gapMs, double rearmMinMs, double rearmStableMs)
     if (gapMs >= 0)
         for (size_t i = 0; i < src.left.size(); ++i) { l[secondAt + i] += src.left[i]; r[secondAt + i] += src.right[i]; }
 
-    pb::Separator sep; sep.prepare (src.sampleRate);
-    pb::SepParams params;
+    pb::Separator sep;
     sep.debugDisablePreviousSubtraction = true; // aisla la deteccion del problema de resta espectral
     sep.debugRearmMinMs = rearmMinMs;
     sep.debugRearmStableMs = rearmStableMs;
+    sep.prepare (src.sampleRate);
+    pb::SepParams params;
     constexpr int block = 512;
     std::array<float, block> outL[pb::kStems], outR[pb::kStems];
     float* outLp[pb::kStems]; float* outRp[pb::kStems];
