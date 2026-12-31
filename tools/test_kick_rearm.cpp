@@ -71,15 +71,16 @@ bool readWav (const std::string& path, Wav& w)
     return true;
 }
 struct Result { int onsets = 0, kicks = 0; std::vector<double> onsetMs, hitMs; std::vector<std::array<double, 14>> rows; std::vector<std::pair<double, int>> allHits; };
-Result run (const Wav& src, int gapMs, double secondGain, int secondPolarity, double rearmMinMs, double rearmStableMs, double rearmMultiplier, double subtractionAmount)
+Result run (const Wav& src, int gapMs, double secondGain, double secondOffsetMs, double rearmMinMs, double rearmStableMs, double rearmMultiplier, double subtractionAmount)
 {
     const int gap = gapMs < 0 ? 0 : (int)std::lround (gapMs * 0.001 * src.sampleRate);
-    const size_t secondAt = gapMs < 0 ? src.left.size() : (size_t)gap;
+    const size_t offsetSamples = (size_t) std::lround (secondOffsetMs * 0.001 * src.sampleRate);
+    const size_t secondAt = gapMs < 0 ? src.left.size() : (size_t)gap + offsetSamples;
     const size_t total = src.left.size() + (gapMs < 0 ? 0 : secondAt) + (size_t)(0.25 * src.sampleRate);
     std::vector<float> l(total, 0.0f), r(total, 0.0f);
     for (size_t i = 0; i < src.left.size(); ++i) { l[i] += src.left[i]; r[i] += src.right[i]; }
     if (gapMs >= 0)
-        for (size_t i = 0; i < src.left.size(); ++i) { l[secondAt + i] += (float) (secondGain * secondPolarity * src.left[i]); r[secondAt + i] += (float) (secondGain * secondPolarity * src.right[i]); }
+        for (size_t i = 0; i < src.left.size(); ++i) { l[secondAt + i] += (float) (secondGain * src.left[i]); r[secondAt + i] += (float) (secondGain * src.right[i]); }
 
     pb::Separator sep;
     sep.debugPreviousSubtractionAmount = subtractionAmount;
@@ -119,20 +120,21 @@ int main (int argc, char** argv)
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (2);
-    std::cout << "Prueba de polaridad del segundo golpe: normal (+) vs invertida (-).\n";
+    std::cout << "Barrido de desplazamiento temporal del segundo golpe.\n";
+    std::cout << "Desplazamientos agregados: 0, 0.25, 0.50 y 1.00 ms. Polaridad normal.\n";
     std::cout << "Rearme: 1.5x, 8 ms, 2 ms.\n";
     const double amounts[] = { 0.70, 0.90 };
-    const double gains[] = { 0.75, 0.85, 1.00, 1.25 };
-    const int polarities[] = { 1, -1 };
+    const double gains[] = { 0.85, 1.00, 1.25 };
+    const double offsets[] = { 0.00, 0.25, 0.50, 1.00 };
     const int gaps[] = { 38, 40, 42, 44, 50 };
     static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
-    std::cout << "\nResta\tGap\tGain2\tPol\tNOnsets\tOnset1\tClase1\tOnset2\tClase2\tf0_2\n";
+    std::cout << "\nResta\tGap\tGain2\tOffset\tNOnsets\tOnset1\tClase1\tOnset2\tClase2\tf0_2\n";
     for (double amount : amounts)
     for (double gain : gains)
-    for (int polarity : polarities)
+    for (double offset : offsets)
     for (int gap : gaps)
     {
-        const Result x = run (src, gap, gain, polarity, 8.0, 2.0, 1.5, amount);
+        const Result x = run (src, gap, gain, offset, 8.0, 2.0, 1.5, amount);
         auto getClass = [&] (const std::array<double, 14>& d) -> const char*
         {
             const double scores[] = { d[7], d[8], d[9], d[10], d[11] };
@@ -141,8 +143,7 @@ int main (int argc, char** argv)
                 if (scores[c] > scores[best]) best = c;
             return scores[best] >= 0.35 ? names[best] : "SIN_DISPARO";
         };
-        std::cout << amount << '\t' << gap << '\t' << gain << '\t'
-                  << (polarity > 0 ? "+" : "-") << '\t' << x.rows.size() << '\t';
+        std::cout << amount << '\t' << gap << '\t' << gain << '\t' << offset << '\t' << x.rows.size() << '\t';
         if (!x.rows.empty())
             std::cout << (1000.0 * x.rows[0][0] / src.sampleRate) << '\t' << getClass (x.rows[0]);
         else
