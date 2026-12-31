@@ -148,7 +148,8 @@ public:
         envRel = 1.0 - std::exp (-1.0 / (0.010 * sr));
         baseAtk = 1.0 - std::exp (-1.0 / (0.012 * sr));
         baseRel = 1.0 - std::exp (-1.0 / (0.12 * sr));
-        refrac = (int) std::lround (0.025 * sr);
+        rearmMinSamples = (int) std::lround (0.008 * sr);
+        rearmStableSamples = std::max (1, (int) std::lround (0.002 * sr));
         reset();
     }
 
@@ -158,7 +159,7 @@ public:
         for (int c = 0; c < 2; ++c) for (int b = 0; b < kBands; ++b) std::fill (dl[c][b].begin(), dl[c][b].end(), 0.0f);
         for (int b = 0; b < kBands; ++b) env[b] = base[b] = 0.0;
         for (auto& a : act) a = 0.0;
-        n = 0; nCaps = 0; sinceHit = 1 << 30; nPending = 0;
+        n = 0; nCaps = 0; detectorArmed = true; disarmedSamples = 0; rearmCount = 0; nPending = 0;
         std::fill (ring.begin(), ring.end(), 0.0f);
         for (auto& c : hitCount) c = 0;
     }
@@ -203,13 +204,28 @@ public:
 
             // ---- deteccion y clasificacion de golpes (sin retardo)
             ring[(size_t) (t & 16383)] = 0.5f * (xl + xr);
-            ++sinceHit;
-            if (sinceHit > refrac && nCaps < kMaxCaps)
+            bool onset = false;
+            bool belowRearmLevel = true;
+            for (int b = 0; b < kBands; ++b)
             {
-                bool onset = false;
-                for (int b = 0; b < kBands; ++b)
-                    if (env[b] > ratioThr * base[b] + 0.0015) { onset = true; break; }
-                if (onset) { caps[nCaps++] = t; sinceHit = 0; }
+                if (env[b] > ratioThr * base[b] + 0.0015) onset = true;
+                // Hysteresis: a new hit is accepted only after the fast envelope has
+                // returned close to its slower local baseline in every band.
+                if (env[b] > 1.5 * base[b] + 0.0015) belowRearmLevel = false;
+            }
+            if (! detectorArmed)
+            {
+                ++disarmedSamples;
+                if (disarmedSamples >= rearmMinSamples && belowRearmLevel) ++rearmCount;
+                else rearmCount = 0;
+                if (rearmCount >= rearmStableSamples) detectorArmed = true;
+            }
+            if (detectorArmed && onset && nCaps < kMaxCaps)
+            {
+                caps[nCaps++] = t;
+                detectorArmed = false;
+                disarmedSamples = 0;
+                rearmCount = 0;
             }
             for (int k = 0; k < nCaps;)
             {
@@ -343,7 +359,9 @@ private:
     static constexpr int kMaxPending = 64;
     double fs = 48000.0;
     static constexpr int kMaxCaps = 8;
-    int fftN = 2048, lat = 2624, delayLen = 2625, refrac = 1200, sinceHit = 0, nPending = 0, nCaps = 0;
+    int fftN = 2048, lat = 2624, delayLen = 2625, rearmMinSamples = 384, rearmStableSamples = 96;
+    int disarmedSamples = 0, rearmCount = 0, nPending = 0, nCaps = 0;
+    bool detectorArmed = true;
     int hitCount[kStems] = { 0 };
     int64_t n = 0, caps[kMaxCaps] = { 0 };
     Fft fft;
