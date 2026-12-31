@@ -70,6 +70,38 @@ bool readWav (const std::string& path, Wav& w)
     for (size_t i = 0; i < frames; ++i) { const size_t p = dataStart + i * align; w.left[i] = decode(p); w.right[i] = channels > 1 ? decode(p + bytes) : w.left[i]; }
     return true;
 }
+Wav makeSyntheticDrum (double sr, int kind)
+{
+    Wav w;
+    w.sampleRate = sr; w.channels = 2;
+    const size_t count = (size_t) (0.35 * sr);
+    w.left.assign (count, 0.0f); w.right.assign (count, 0.0f);
+    uint32_t rng = 0x12345678u + (uint32_t) kind * 0x10203u;
+    auto noise = [&]() -> double { rng = 1664525u * rng + 1013904223u; return ((double) (rng >> 8) / 8388607.5) - 1.0; };
+    for (size_t i = 0; i < count; ++i)
+    {
+        const double t = (double) i / sr;
+        double x = 0.0;
+        if (kind == 1) // caja: cuerpo tonal + ruido de bordona
+        {
+            const double body = 0.42 * std::sin (2.0 * 3.141592653589793 * 190.0 * t)
+                              + 0.18 * std::sin (2.0 * 3.141592653589793 * 230.0 * t);
+            const double env = std::exp (-t / 0.095);
+            const double noiseEnv = std::exp (-t / 0.045);
+            x = body * env + 0.48 * noise() * noiseEnv;
+        }
+        else // tom: fundamental grave-media y segundo armonico
+        {
+            const double env = std::exp (-t / 0.16);
+            x = 0.72 * std::sin (2.0 * 3.141592653589793 * 105.0 * t) * env
+              + 0.20 * std::sin (2.0 * 3.141592653589793 * 210.0 * t) * std::exp (-t / 0.11)
+              + 0.035 * noise() * std::exp (-t / 0.012);
+        }
+        const double attack = 1.0 - std::exp (-t / 0.0007);
+        w.left[i] = w.right[i] = (float) (x * attack * 0.55);
+    }
+    return w;
+}
 struct Result { int onsets = 0, kicks = 0; std::vector<double> onsetMs, hitMs; std::vector<std::array<double, 14>> rows; std::vector<std::pair<double, int>> allHits; std::vector<pb::Separator::DebugDetectorSample> detectorTrace; };
 Result run (const Wav& src, int gapMs, double secondGain, double secondOffsetMs, double sensitivity, double rearmMinMs, double rearmStableMs, double rearmMultiplier, double subtractionAmount, double subtractionFloor)
 {
@@ -155,6 +187,22 @@ int main (int argc, char** argv)
                     else std::cout << "\t-\t-\t-\t-\t-";
                     std::cout << "\n";
                 }
+        }
+    }
+    std::cout << "\\n=== REGRESION SINTETICA: CAJA Y TOMS (NO SON GRABACIONES REALES) ===\\n";
+    for (int kind : { 1, 2 })
+    {
+        const Wav synthetic = makeSyntheticDrum (src.sampleRate, kind);
+        const char* label = kind == 1 ? "SNARE SINTETICA" : "TOM SINTETICO";
+        for (double floor : { 0.0, 0.01 })
+        {
+            const Result isolated = run (synthetic, -1, 1.0, 0.0, 8.0, 8.0, 2.0, 1.5, 0.90, floor);
+            const Result repeated = run (synthetic, 42, 1.0, 0.0, 8.0, 8.0, 2.0, 1.5, 0.90, floor);
+            auto clsName = [] (int cls) { return cls == pb::Kick ? "KICK" : cls == pb::Snare ? "SNARE" : cls == pb::Toms ? "TOMS" : cls == pb::Hat ? "HAT" : "CYM"; };
+            std::cout << label << " piso=" << floor
+                      << " aislado=" << (isolated.allHits.empty() ? "NINGUNO" : clsName (isolated.allHits[0].second))
+                      << " doble_evento2=" << (repeated.allHits.size() < 2 ? "NO_DETECTADO" : clsName (repeated.allHits[1].second))
+                      << " onsets=" << repeated.rows.size() << "\\n";
         }
     }
     return 0;
