@@ -127,22 +127,22 @@ int main (int argc, char** argv)
     const double minMs[] = { 0.0, 4.0, 8.0 };
     const double stableMs[] = { 1.0, 2.0 };
     const int gaps[] = { -1, 30, 34, 36, 38, 40 };
-    std::cout << "Nivel\\tMinimo\\tEstable\\tGap\\tOnsets\\tKICKs\\tOnsets(ms)\\tDisparos(ms:clase)\\n";
+    std::cout << "Nivel\tMinimo\tEstable\tGap\tOnsets\tKICKs\tOnsets(ms)\tDisparos(ms:clase)\n";
     for (double mult : multipliers)
     for (double minDelay : minMs)
     for (double stable : stableMs)
     for (int gap : gaps)
     {
         const Result x = run (src, gap, minDelay, stable, mult);
-        std::cout << mult << '\\t' << minDelay << '\\t' << stable << '\\t' << (gap < 0 ? 0 : gap) << '\\t' << x.onsets << '\\t' << x.kicks << '\\t';
+        std::cout << mult << '\t' << minDelay << '\t' << stable << '\t' << (gap < 0 ? 0 : gap) << '\t' << x.onsets << '\t' << x.kicks << '\t';
         for (size_t i = 0; i < x.onsetMs.size(); ++i) std::cout << (i ? ", " : "") << x.onsetMs[i];
-        std::cout << '\\t';
+        std::cout << '\t';
         for (size_t i = 0; i < x.allHits.size(); ++i)
         {
             static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
             std::cout << (i ? ", " : "") << x.allHits[i].first << ":" << names[x.allHits[i].second];
         }
-        std::cout << '\\n';
+        std::cout << '\n';
     }
     return 0;
 }
