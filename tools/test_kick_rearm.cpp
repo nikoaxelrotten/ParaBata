@@ -120,27 +120,27 @@ int main (int argc, char** argv)
     std::cout << std::fixed << std::setprecision (2);
     std::cout << "Fuente: " << argv[1] << "\nSample rate: " << src.sampleRate << " Hz | duracion: " << (1000.0 * src.left.size() / src.sampleRate) << " ms\n";
     std::cout << "Se superponen dos copias identicas del mismo golpe, sin alterar el audio fuente.\n";
-    std::cout << "Barrido de rearme: clasificacion SIN_RESTA para aislar el detector.\\n";
-    std::cout << "Minimo = espera minima antes de rearmar; Estable = tiempo continuo por debajo del umbral.\\n";
-    std::cout << "Cada fila incluye el caso aislado y pares sinteticos con distintos gaps.\\n\\n";
+    std::cout << "Barrido de rearme: clasificacion SIN_RESTA para aislar el detector.\n";
+    std::cout << "Minimo = espera minima antes de rearmar; Estable = tiempo continuo por debajo del umbral.\n";
+    std::cout << "Cada fila incluye el caso aislado y pares sinteticos con distintos gaps.\n\n";
     const double minMs[] = { 0.0, 2.0, 4.0, 6.0, 8.0, 10.0 };
     const double stableMs[] = { 1.0, 2.0 };
     const int gaps[] = { -1, 30, 34, 36, 38, 40 };
-    std::cout << "Minimo\\tEstable\\tGap\\tOnsets\\tKICKs\\tOnsets(ms)\\tDisparos(ms:clase)\\n";
+    std::cout << "Minimo\\tEstable\\tGap\\tOnsets\\tKICKs\\tOnsets(ms)\\tDisparos(ms:clase)\n";
     for (double minDelay : minMs)
     for (double stable : stableMs)
     for (int gap : gaps)
     {
         const Result x = run (src, gap, minDelay, stable);
-        std::cout << minDelay << '\\t' << stable << '\\t' << (gap < 0 ? 0 : gap) << '\\t' << x.onsets << '\\t' << x.kicks << '\\t';
+        std::cout << minDelay << '\t' << stable << '\t' << (gap < 0 ? 0 : gap) << '\t' << x.onsets << '\t' << x.kicks << '\t';
         for (size_t i = 0; i < x.onsetMs.size(); ++i) std::cout << (i ? ", " : "") << x.onsetMs[i];
-        std::cout << '\\t';
+        std::cout << '\t';
         for (size_t i = 0; i < x.allHits.size(); ++i)
         {
             static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
             std::cout << (i ? ", " : "") << x.allHits[i].first << ":" << names[x.allHits[i].second];
         }
-        std::cout << '\\n';
+        std::cout << '\n';
     }
     return 0;
 }
