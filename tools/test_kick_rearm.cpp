@@ -71,7 +71,7 @@ bool readWav (const std::string& path, Wav& w)
     return true;
 }
 struct Result { int onsets = 0, kicks = 0; std::vector<double> onsetMs, hitMs; std::vector<std::array<double, 14>> rows; std::vector<std::pair<double, int>> allHits; };
-Result run (const Wav& src, int gapMs, double rearmMinMs, double rearmStableMs)
+Result run (const Wav& src, int gapMs, double rearmMinMs, double rearmStableMs, double rearmMultiplier)
 {
     const int gap = gapMs < 0 ? 0 : (int)std::lround (gapMs * 0.001 * src.sampleRate);
     const size_t secondAt = gapMs < 0 ? src.left.size() : (size_t)gap;
@@ -85,6 +85,7 @@ Result run (const Wav& src, int gapMs, double rearmMinMs, double rearmStableMs)
     sep.debugDisablePreviousSubtraction = true; // aisla la deteccion del problema de resta espectral
     sep.debugRearmMinMs = rearmMinMs;
     sep.debugRearmStableMs = rearmStableMs;
+    sep.debugRearmMultiplier = rearmMultiplier;
     sep.prepare (src.sampleRate);
     pb::SepParams params;
     constexpr int block = 512;
@@ -120,27 +121,28 @@ int main (int argc, char** argv)
     std::cout << std::fixed << std::setprecision (2);
     std::cout << "Fuente: " << argv[1] << "\nSample rate: " << src.sampleRate << " Hz | duracion: " << (1000.0 * src.left.size() / src.sampleRate) << " ms\n";
     std::cout << "Se superponen dos copias identicas del mismo golpe, sin alterar el audio fuente.\n";
-    std::cout << "Barrido de rearme: clasificacion SIN_RESTA para aislar el detector.\n";
-    std::cout << "Minimo = espera minima antes de rearmar; Estable = tiempo continuo por debajo del umbral.\n";
-    std::cout << "Cada fila incluye el caso aislado y pares sinteticos con distintos gaps.\n\n";
-    const double minMs[] = { 0.0, 2.0, 4.0, 6.0, 8.0, 10.0 };
+    std::cout << "Barrido de rearme: se varia el nivel de histeresis y se mantiene SIN_RESTA.\n";
+    std::cout << "Multiplicador mayor = permite rearmar mientras queda mas cola residual.\n\n";
+    const double multipliers[] = { 1.5, 2.0, 2.5, 3.0, 4.0, 6.0 };
+    const double minMs[] = { 0.0, 4.0, 8.0 };
     const double stableMs[] = { 1.0, 2.0 };
     const int gaps[] = { -1, 30, 34, 36, 38, 40 };
-    std::cout << "Minimo\\tEstable\\tGap\\tOnsets\\tKICKs\\tOnsets(ms)\\tDisparos(ms:clase)\n";
+    std::cout << "Nivel\\tMinimo\\tEstable\\tGap\\tOnsets\\tKICKs\\tOnsets(ms)\\tDisparos(ms:clase)\\n";
+    for (double mult : multipliers)
     for (double minDelay : minMs)
     for (double stable : stableMs)
     for (int gap : gaps)
     {
-        const Result x = run (src, gap, minDelay, stable);
-        std::cout << minDelay << '\t' << stable << '\t' << (gap < 0 ? 0 : gap) << '\t' << x.onsets << '\t' << x.kicks << '\t';
+        const Result x = run (src, gap, minDelay, stable, mult);
+        std::cout << mult << '\\t' << minDelay << '\\t' << stable << '\\t' << (gap < 0 ? 0 : gap) << '\\t' << x.onsets << '\\t' << x.kicks << '\\t';
         for (size_t i = 0; i < x.onsetMs.size(); ++i) std::cout << (i ? ", " : "") << x.onsetMs[i];
-        std::cout << '\t';
+        std::cout << '\\t';
         for (size_t i = 0; i < x.allHits.size(); ++i)
         {
             static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
             std::cout << (i ? ", " : "") << x.allHits[i].first << ":" << names[x.allHits[i].second];
         }
-        std::cout << '\n';
+        std::cout << '\\n';
     }
     return 0;
 }
