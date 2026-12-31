@@ -123,11 +123,29 @@ struct SepParams
     float hatCym = 5.0f;                            // 0..10: 0 = mas golpes se toman como Hi-Hat, 10 = mas como Cymbals
     float tomSnare = 5.0f;                          // 0..10: 0 = mas golpes se toman como Toms, 10 = mas como Snare (frontera 210 -> 90 Hz)
     float tailMs[kHitStems] = { 120.0f, 160.0f, 350.0f, 60.0f, 1800.0f };   // cuanto dura abierta cada pieza
+#ifdef PB_DEBUG
+#endif
 };
 
 class Separator
 {
 public:
+#ifdef PB_DEBUG
+    struct DebugDetectorSample
+    {
+        double timeMs = 0.0, env = 0.0, base = 0.0, ratio = 0.0;
+        double triggerMargin = 0.0, rearmMargin = 0.0;
+        int band = 0, disarmedSamples = 0, rearmCount = 0;
+        bool armed = false, onset = false, accepted = false, belowRearm = false;
+        std::array<double, kBands> bandRatio {}, bandTriggerMargin {};
+    };
+    bool debugDisablePreviousSubtraction = false; // solo para pruebas del clasificador
+    double debugRearmMinMs = 8.0;
+    double debugRearmStableMs = 2.0;
+    double debugRearmMultiplier = 1.5;
+    double debugPreviousSubtractionAmount = 0.9; // 0 = sin resta; 0.9 = comportamiento original
+    double debugSubtractionFloor = 0.0; // piso espectral relativo a la energia actual, solo diagnostico
+#endif
     static constexpr int kMaxHits = 128;
 
     void prepare (double sr)
@@ -148,7 +166,13 @@ public:
         envRel = 1.0 - std::exp (-1.0 / (0.010 * sr));
         baseAtk = 1.0 - std::exp (-1.0 / (0.012 * sr));
         baseRel = 1.0 - std::exp (-1.0 / (0.12 * sr));
-        refrac = (int) std::lround (0.025 * sr);
+#ifdef PB_DEBUG
+        rearmMinSamples = (int) std::lround (debugRearmMinMs * 0.001 * sr);
+        rearmStableSamples = std::max (1, (int) std::lround (debugRearmStableMs * 0.001 * sr));
+#else
+        rearmMinSamples = (int) std::lround (0.008 * sr);
+        rearmStableSamples = std::max (1, (int) std::lround (0.002 * sr));
+#endif
         reset();
     }
 
@@ -158,7 +182,10 @@ public:
         for (int c = 0; c < 2; ++c) for (int b = 0; b < kBands; ++b) std::fill (dl[c][b].begin(), dl[c][b].end(), 0.0f);
         for (int b = 0; b < kBands; ++b) env[b] = base[b] = 0.0;
         for (auto& a : act) a = 0.0;
-        n = 0; nCaps = 0; sinceHit = 1 << 30; nPending = 0;
+        n = 0; nCaps = 0; detectorArmed = true; disarmedSamples = 0; rearmCount = 0; nPending = 0;
+#ifdef PB_DEBUG
+        debug.clear(); debugDetector.clear();
+#endif
         std::fill (ring.begin(), ring.end(), 0.0f);
         for (auto& c : hitCount) c = 0;
     }
@@ -203,14 +230,72 @@ public:
 
             // ---- deteccion y clasificacion de golpes (sin retardo)
             ring[(size_t) (t & 16383)] = 0.5f * (xl + xr);
-            ++sinceHit;
-            if (sinceHit > refrac && nCaps < kMaxCaps)
+            bool onset = false;
+            bool belowRearmLevel = true;
+#ifdef PB_DEBUG
+            double bestTriggerMargin = -1.0e30, bestRearmMargin = -1.0e30;
+            int diagnosticBand = 0;
+            std::array<double, kBands> bandRatio {}, bandTriggerMargin {};
+#endif
+            for (int b = 0; b < kBands; ++b)
             {
-                bool onset = false;
-                for (int b = 0; b < kBands; ++b)
-                    if (env[b] > ratioThr * base[b] + 0.0015) { onset = true; break; }
-                if (onset) { caps[nCaps++] = t; sinceHit = 0; }
+                if (env[b] > ratioThr * base[b] + 0.0015) onset = true;
+#ifdef PB_DEBUG
+                const double triggerMargin = env[b] - ratioThr * base[b] - 0.0015;
+                bandRatio[(size_t) b] = env[b] / std::max (1.0e-12, base[b]);
+                bandTriggerMargin[(size_t) b] = triggerMargin;
+                if (triggerMargin > bestTriggerMargin) { bestTriggerMargin = triggerMargin; diagnosticBand = b; }
+                bestRearmMargin = std::max (bestRearmMargin, env[b] - debugRearmMultiplier * base[b] - 0.0015);
+#endif
+                // Hysteresis: a new hit is accepted only after the fast envelope has
+                // returned close to its slower local baseline in every band.
+#ifdef PB_DEBUG
+                if (env[b] > debugRearmMultiplier * base[b] + 0.0015) belowRearmLevel = false;
+#else
+                if (env[b] > 1.5 * base[b] + 0.0015) belowRearmLevel = false;
+#endif
             }
+#ifdef PB_DEBUG
+            const bool wasArmed = detectorArmed;
+#endif
+            if (! detectorArmed)
+            {
+                ++disarmedSamples;
+                if (disarmedSamples >= rearmMinSamples && belowRearmLevel) ++rearmCount;
+                else rearmCount = 0;
+                if (rearmCount >= rearmStableSamples) detectorArmed = true;
+            }
+            if (detectorArmed && onset && nCaps < kMaxCaps)
+            {
+                caps[nCaps++] = t;
+                detectorArmed = false;
+                disarmedSamples = 0;
+                rearmCount = 0;
+            }
+#ifdef PB_DEBUG
+            const int traceInterval = std::max (1, (int) std::lround (0.0005 * fs));
+            if ((t % traceInterval) == 0 || onset || wasArmed != detectorArmed)
+            {
+                const int b = diagnosticBand;
+                DebugDetectorSample sample;
+                sample.timeMs = 1000.0 * t / fs;
+                sample.env = env[b];
+                sample.base = base[b];
+                sample.ratio = env[b] / std::max (1.0e-12, base[b]);
+                sample.triggerMargin = bestTriggerMargin;
+                sample.rearmMargin = bestRearmMargin;
+                sample.band = b;
+                sample.disarmedSamples = disarmedSamples;
+                sample.rearmCount = rearmCount;
+                sample.armed = detectorArmed;
+                sample.onset = onset;
+                sample.accepted = wasArmed && onset;
+                sample.belowRearm = belowRearmLevel;
+                sample.bandRatio = bandRatio;
+                sample.bandTriggerMargin = bandTriggerMargin;
+                debugDetector.push_back (sample);
+            }
+#endif
             for (int k = 0; k < nCaps;)
             {
                 if (t - caps[k] >= fftN) { classify (caps[k], p); caps[k] = caps[--nCaps]; }
@@ -291,7 +376,17 @@ private:
         for (int k = 0; k < nb; ++k)
         {
             const double p1 = std::norm (a[(size_t) k]), p0 = std::norm (a2[(size_t) k]);
-            mag[k] = std::sqrt (std::max (0.0, p1 - 0.9 * p0));
+#ifdef PB_DEBUG
+            const double floorPower = (k < k95 ? debugSubtractionFloor * p1 : 0.0);
+            const double power = std::max (floorPower, p1 - debugPreviousSubtractionAmount * p0);
+#else
+            // Preserve a small fraction of current kick-band energy when subtracting
+            // the previous window. This prevents overlapping low-frequency hits from
+            // losing their kick identity; other bands retain the original subtraction.
+            const double floorPower = (k < k95 ? 0.01 * p1 : 0.0);
+            const double power = std::max (floorPower, p1 - 0.9 * p0);
+#endif
+            mag[k] = std::sqrt (power);
         }
         auto peakIn = [&] (int lo, int hi) { double m = 0.0; for (int k = lo; k < hi; ++k) m = std::max (m, mag[k]); return m; };
         auto energy = [&] (int lo, int hi) { double e = 0.0; for (int k = lo; k < hi; ++k) e += mag[k] * mag[k]; return e; };
@@ -338,12 +433,17 @@ private:
 #ifdef PB_DEBUG
 public:
     std::vector<std::array<double, 14>> debug;
+#ifdef PB_DEBUG
+    std::vector<DebugDetectorSample> debugDetector;
+#endif
 private:
 #endif
     static constexpr int kMaxPending = 64;
     double fs = 48000.0;
     static constexpr int kMaxCaps = 8;
-    int fftN = 2048, lat = 2624, delayLen = 2625, refrac = 1200, sinceHit = 0, nPending = 0, nCaps = 0;
+    int fftN = 2048, lat = 2624, delayLen = 2625, rearmMinSamples = 384, rearmStableSamples = 96;
+    int disarmedSamples = 0, rearmCount = 0, nPending = 0, nCaps = 0;
+    bool detectorArmed = true;
     int hitCount[kStems] = { 0 };
     int64_t n = 0, caps[kMaxCaps] = { 0 };
     Fft fft;
