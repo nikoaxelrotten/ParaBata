@@ -133,7 +133,9 @@ int main (int argc, char** argv)
         std::cout << "\n=== SENSIBILIDAD " << sens << " | UMBRAL RATIO " << thresholdRatio << " ===\n";
         std::cout << "Aislado: " << isolated.rows.size() << " onset(s). Segundo al 85%, gap 42 ms: "
                   << test.rows.size() << " onset(s).\n";
-        std::cout << "Tiempo(ms)\tEnv\tBase\tEnv/Base\tMargenTrigger\tMargenRearme\tBanda\tArmado\tDisarm(ms)\tEstable(ms)\tOnset\tAceptado\tBajoRearme\n";
+        std::cout << "Tiempo(ms)\tEnv\tBase\tEnv/Base\tMargenTrigger\tMargenRearme\tBanda\tArmado\tDisarm(ms)\tEstable(ms)\tOnset\tAceptado\tBajoRearme";
+        for (int band = 0; band < pb::kBands; ++band) std::cout << "\tR" << band << "\tM" << band;
+        std::cout << '\n';
         std::cout << "Clasificacion de eventos (tiempo onset -> clase/tiempo hit):\n";
         for (size_t i = 0; i < test.rows.size(); ++i)
         {
@@ -147,12 +149,15 @@ int main (int argc, char** argv)
             std::cout << "  hit " << h.first << " ms | clase=" << h.second << "\n";
         for (const auto& d : test.detectorTrace)
         {
-            if (d.timeMs < 30.0 || d.timeMs > 52.0) continue;
+            if (d.timeMs < 40.0 || d.timeMs > 48.0) continue;
             std::cout << d.timeMs << '\t' << d.env << '\t' << d.base << '\t' << d.ratio << '\t'
                       << d.triggerMargin << '\t' << d.rearmMargin << '\t' << d.band << '\t'
                       << (d.armed ? 1 : 0) << '\t' << (1000.0 * d.disarmedSamples / src.sampleRate) << '\t'
                       << (1000.0 * d.rearmCount / src.sampleRate) << '\t' << (d.onset ? 1 : 0) << '\t' << (d.accepted ? 1 : 0) << '\t'
-                      << (d.belowRearm ? 1 : 0) << '\n';
+                      << (d.belowRearm ? 1 : 0);
+            for (int band = 0; band < pb::kBands; ++band)
+                std::cout << '\t' << d.bandRatio[(size_t) band] << '\t' << d.bandTriggerMargin[(size_t) band];
+            std::cout << '\n';
         }
     }
     return 0;
