@@ -131,6 +131,9 @@ struct SepParams
 class Separator
 {
 public:
+#ifdef PB_DEBUG
+    bool debugDisablePreviousSubtraction = false; // solo para pruebas del clasificador
+#endif
     static constexpr int kMaxHits = 128;
 
     void prepare (double sr)
