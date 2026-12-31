@@ -117,15 +117,19 @@ int main (int argc, char** argv)
     std::cout << "Fuente: " << argv[1] << "\nSample rate: " << src.sampleRate << " Hz | duracion: " << (1000.0 * src.left.size() / src.sampleRate) << " ms\n";
     std::cout << "Se superponen dos copias identicas del mismo golpe, sin alterar el audio fuente.\n";
     std::cout << "Gap = separacion entre comienzos de las copias. El caso AISLADO mide solo la primera.\n\n";
-    const int gaps[] = { -1, 12, 16, 20, 25, 30, 35, 40, 50, 60, 80 };
-    std::cout << "Caso\tGap(ms)\tOnsets\tKICKs\tOnsets detectados (ms)\tKickScore (RMS)\tTodos los disparos (ms:clase)\n";
+    const int gaps[] = { -1, 30, 34, 36, 38, 40, 42, 44, 46, 48, 50, 55, 60, 80 };
+    std::cout << "Caso\tGap\tOnsets\tKICKs\tOnset(ms)\tPk/max\tlowShare\tKick\tSnare\tToms\tRMS\tf0(Hz)\tDisparos(ms:clase)\n";
     for (int gap : gaps)
     {
         const Result x = run (src, gap);
         std::cout << (gap < 0 ? "Aislado" : "Doble") << '\t' << (gap < 0 ? 0 : gap) << '\t' << x.onsets << '\t' << x.kicks << '\t';
         for (size_t i = 0; i < x.onsetMs.size(); ++i) std::cout << (i ? ", " : "") << x.onsetMs[i];
         std::cout << '\t';
-        for (size_t i = 0; i < x.rows.size(); ++i) std::cout << (i ? ", " : "") << x.rows[i][7] << " (" << x.rows[i][12] << ")";
+        for (size_t i = 0; i < x.rows.size(); ++i)
+        {
+            const auto& d = x.rows[i];
+            std::cout << (i ? " | " : "") << d[1] << '\t' << d[5] << '\t' << d[7] << '\t' << d[8] << '\t' << d[9] << '\t' << d[12] << '\t' << d[13];
+        }
         std::cout << '\t';
         for (size_t i = 0; i < x.allHits.size(); ++i)
         {
