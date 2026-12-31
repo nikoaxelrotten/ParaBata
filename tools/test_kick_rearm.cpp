@@ -83,7 +83,7 @@ Result run (const Wav& src, int gapMs, bool disablePreviousSubtraction)
 
     pb::Separator sep; sep.prepare (src.sampleRate);
     pb::SepParams params;
-    params.debugDisablePreviousSubtraction = disablePreviousSubtraction;
+    sep.debugDisablePreviousSubtraction = disablePreviousSubtraction;
     constexpr int block = 512;
     std::array<float, block> outL[pb::kStems], outR[pb::kStems];
     float* outLp[pb::kStems]; float* outRp[pb::kStems];
