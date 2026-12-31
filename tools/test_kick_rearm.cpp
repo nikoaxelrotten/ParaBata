@@ -141,8 +141,12 @@ int main (int argc, char** argv)
         {
             const auto& d = test.rows[i];
             std::cout << "  onset " << test.onsetMs[i]
-                      << " ms | KickScore=" << d[7] << " SnareScore=" << d[8]
-                      << " TomScore=" << d[9] << " lowShare=" << d[5]
+                      << " ms | PkRatio=" << d[1] << " PtRatio=" << d[2]
+                      << " PsRatio=" << d[3] << " centroid=" << d[4]
+                      << " lowShare=" << d[5] << " airShare=" << d[6]
+                      << " KickScore=" << d[7] << " SnareScore=" << d[8]
+                      << " TomScore=" << d[9] << " HatScore=" << d[10]
+                      << " CymScore=" << d[11] << " RMS=" << d[12]
                       << " f0=" << d[13] << " Hz\n";
         }
         for (const auto& h : test.allHits)
