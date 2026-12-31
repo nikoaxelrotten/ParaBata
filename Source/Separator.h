@@ -134,6 +134,7 @@ public:
     bool debugDisablePreviousSubtraction = false; // solo para pruebas del clasificador
     double debugRearmMinMs = 8.0;
     double debugRearmStableMs = 2.0;
+    double debugRearmMultiplier = 1.5;
 #endif
     static constexpr int kMaxHits = 128;
 
@@ -223,7 +224,11 @@ public:
                 if (env[b] > ratioThr * base[b] + 0.0015) onset = true;
                 // Hysteresis: a new hit is accepted only after the fast envelope has
                 // returned close to its slower local baseline in every band.
+#ifdef PB_DEBUG
+                if (env[b] > debugRearmMultiplier * base[b] + 0.0015) belowRearmLevel = false;
+#else
                 if (env[b] > 1.5 * base[b] + 0.0015) belowRearmLevel = false;
+#endif
             }
             if (! detectorArmed)
             {
