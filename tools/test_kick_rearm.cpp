@@ -71,7 +71,7 @@ bool readWav (const std::string& path, Wav& w)
     return true;
 }
 struct Result { int onsets = 0, kicks = 0; std::vector<double> onsetMs, hitMs; std::vector<std::array<double, 14>> rows; std::vector<std::pair<double, int>> allHits; };
-Result run (const Wav& src, int gapMs, double rearmMinMs, double rearmStableMs, double rearmMultiplier, double subtractionAmount)
+Result run (const Wav& src, int gapMs, double secondGain, double rearmMinMs, double rearmStableMs, double rearmMultiplier, double subtractionAmount)
 {
     const int gap = gapMs < 0 ? 0 : (int)std::lround (gapMs * 0.001 * src.sampleRate);
     const size_t secondAt = gapMs < 0 ? src.left.size() : (size_t)gap;
@@ -79,7 +79,7 @@ Result run (const Wav& src, int gapMs, double rearmMinMs, double rearmStableMs, 
     std::vector<float> l(total, 0.0f), r(total, 0.0f);
     for (size_t i = 0; i < src.left.size(); ++i) { l[i] += src.left[i]; r[i] += src.right[i]; }
     if (gapMs >= 0)
-        for (size_t i = 0; i < src.left.size(); ++i) { l[secondAt + i] += src.left[i]; r[secondAt + i] += src.right[i]; }
+        for (size_t i = 0; i < src.left.size(); ++i) { l[secondAt + i] += (float) (secondGain * src.left[i]); r[secondAt + i] += (float) (secondGain * src.right[i]); }
 
     pb::Separator sep;
     sep.debugPreviousSubtractionAmount = subtractionAmount;
@@ -119,34 +119,34 @@ int main (int argc, char** argv)
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (2);
-    std::cout << "Barrido fino de resta espectral sobre el mismo one-shot.\n";
-    std::cout << "0.00 = sin resta; 0.90 = resta original. Rearme fijo: 1.5x, 8 ms, 2 ms.\nSe amplia el rango de separaciones y se informa la clase por los scores de cada onset.\n";
-    const double amounts[] = { 0.0, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.75, 0.80, 0.85, 0.90 };
-    const int gaps[] = { -1, 38, 40, 42, 44, 46, 50, 60 };
+    std::cout << "Prueba de robustez: segundo golpe con distintas intensidades.\\n";
+    std::cout << "Resta espectral: 0.70, 0.80 y 0.90 (original). Rearme: 1.5x, 8 ms, 2 ms.\\n";
+    const double amounts[] = { 0.70, 0.80, 0.90 };
+    const double gains[] = { 0.50, 0.75, 1.00, 1.25 };
+    const int gaps[] = { -1, 38, 40, 42, 44, 50, 60 };
     static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
-    std::cout << "\nResta\tGap\tOnset\tClase\tKickScore\tSnareScore\tLowShare\tPkRatio\tPtRatio\tPsRatio\tf0\tRMS\n";
+    std::cout << "\\nResta\\tGap\\tGain2\\tOnset\\tClase\\tKickScore\\tSnareScore\\tf0\\tRMS\\n";
     for (double amount : amounts)
+    for (double gain : gains)
     for (int gap : gaps)
     {
-        const Result x = run (src, gap, 8.0, 2.0, 1.5, amount);
+        if (gap < 0 && gain != 1.0) continue;
+        const Result x = run (src, gap, gain, 8.0, 2.0, 1.5, amount);
         if (x.rows.empty())
         {
-            std::cout << amount << '\t' << (gap < 0 ? 0 : gap) << "\tSIN_ONSET\n";
+            std::cout << amount << '\\t' << (gap < 0 ? 0 : gap) << '\\t' << gain << "\\tSIN_ONSET\\n";
             continue;
         }
-        for (size_t i = 0; i < x.rows.size(); ++i)
+        for (const auto& d : x.rows)
         {
-            const auto& d = x.rows[i];
             const double scores[] = { d[7], d[8], d[9], d[10], d[11] };
             int best = 0;
             for (int c = 1; c < 5; ++c)
                 if (scores[c] > scores[best]) best = c;
             const char* cls = scores[best] >= 0.35 ? names[best] : "SIN_DISPARO";
-            std::cout << amount << '\t' << (gap < 0 ? 0 : gap) << '\t'
-                      << (1000.0 * d[0] / src.sampleRate) << '\t' << cls << '\t'
-                      << d[7] << '\t' << d[8] << '\t' << d[5] << '\t'
-                      << d[1] << '\t' << d[2] << '\t' << d[3] << '\t'
-                      << d[13] << '\t' << d[12] << '\n';
+            std::cout << amount << '\\t' << (gap < 0 ? 0 : gap) << '\\t' << gain << '\\t'
+                      << (1000.0 * d[0] / src.sampleRate) << '\\t' << cls << '\\t'
+                      << d[7] << '\\t' << d[8] << '\\t' << d[13] << '\\t' << d[12] << '\\n';
         }
     }
     return 0;
