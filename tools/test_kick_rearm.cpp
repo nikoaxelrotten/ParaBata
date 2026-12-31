@@ -71,7 +71,7 @@ bool readWav (const std::string& path, Wav& w)
     return true;
 }
 struct Result { int onsets = 0, kicks = 0; std::vector<double> onsetMs, hitMs; std::vector<std::array<double, 14>> rows; std::vector<std::pair<double, int>> allHits; };
-Result run (const Wav& src, int gapMs, double secondGain, double secondOffsetMs, double rearmMinMs, double rearmStableMs, double rearmMultiplier, double subtractionAmount)
+Result run (const Wav& src, int gapMs, double secondGain, double secondOffsetMs, double sensitivity, double rearmMinMs, double rearmStableMs, double rearmMultiplier, double subtractionAmount)
 {
     const int gap = gapMs < 0 ? 0 : (int)std::lround (gapMs * 0.001 * src.sampleRate);
     const size_t offsetSamples = (size_t) std::lround (secondOffsetMs * 0.001 * src.sampleRate);
@@ -89,6 +89,7 @@ Result run (const Wav& src, int gapMs, double secondGain, double secondOffsetMs,
     sep.debugRearmMultiplier = rearmMultiplier;
     sep.prepare (src.sampleRate);
     pb::SepParams params;
+    params.sensitivity = (float) sensitivity;
     constexpr int block = 512;
     std::array<float, block> outL[pb::kStems], outR[pb::kStems];
     float* outLp[pb::kStems]; float* outRp[pb::kStems];
@@ -120,40 +121,50 @@ int main (int argc, char** argv)
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (2);
-    std::cout << "Barrido de desplazamiento temporal del segundo golpe.\n";
-    std::cout << "Desplazamientos agregados: 0, 0.25, 0.50 y 1.00 ms. Polaridad normal.\n";
-    std::cout << "Rearme: 1.5x, 8 ms, 2 ms.\n";
-    const double amounts[] = { 0.70, 0.90 };
-    const double gains[] = { 0.85, 1.00, 1.25 };
-    const double offsets[] = { 0.00, 0.25, 0.50, 1.00 };
-    const int gaps[] = { 38, 40, 42, 44, 50 };
+    std::cout << "Barrido de sensibilidad del detector de onsets.\n";
+    std::cout << "Segundo golpe al 65, 75, 85 y 100%; offsets 0 y 0.50 ms.\n";
+    std::cout << "Incluye caso aislado para vigilar falsos positivos.\n";
+    std::cout << "Rearme: 1.5x, 8 ms, 2 ms. Resta: 0.90.\n";
+    const double sensitivities[] = { 5.0, 6.0, 7.0, 8.0, 9.0, 10.0 };
+    const double gains[] = { 0.65, 0.75, 0.85, 1.00 };
+    const double offsets[] = { 0.00, 0.50 };
+    const int gaps[] = { 38, 42, 50 };
     static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
-    std::cout << "\nResta\tGap\tGain2\tOffset\tNOnsets\tOnset1\tClase1\tOnset2\tClase2\tf0_2\n";
-    for (double amount : amounts)
-    for (double gain : gains)
-    for (double offset : offsets)
-    for (int gap : gaps)
+    std::cout << "\nSens\tGap\tGain2\tOffset\tNOnsets\tOnset1\tClase1\tOnset2\tClase2\n";
+    for (double sens : sensitivities)
     {
-        const Result x = run (src, gap, gain, offset, 8.0, 2.0, 1.5, amount);
-        auto getClass = [&] (const std::array<double, 14>& d) -> const char*
-        {
-            const double scores[] = { d[7], d[8], d[9], d[10], d[11] };
-            int best = 0;
-            for (int c = 1; c < 5; ++c)
-                if (scores[c] > scores[best]) best = c;
-            return scores[best] >= 0.35 ? names[best] : "SIN_DISPARO";
-        };
-        std::cout << amount << '\t' << gap << '\t' << gain << '\t' << offset << '\t' << x.rows.size() << '\t';
-        if (!x.rows.empty())
-            std::cout << (1000.0 * x.rows[0][0] / src.sampleRate) << '\t' << getClass (x.rows[0]);
+        const Result isolated = run (src, -1, 1.0, 0.0, sens, 8.0, 2.0, 1.5, 0.90);
+        std::cout << sens << "\tAISLADO\t-\t-\t" << isolated.rows.size() << '\t';
+        if (!isolated.rows.empty())
+            std::cout << (1000.0 * isolated.rows[0][0] / src.sampleRate) << '\t' << "KICK";
         else
             std::cout << "-\tSIN_ONSET";
-        std::cout << '\t';
-        if (x.rows.size() > 1)
-            std::cout << (1000.0 * x.rows[1][0] / src.sampleRate) << '\t' << getClass (x.rows[1]) << '\t' << x.rows[1][13];
-        else
-            std::cout << "-\tNO_DETECTADO\t-";
-        std::cout << '\n';
+        std::cout << "\t-\t-\n";
+        for (double gain : gains)
+        for (double offset : offsets)
+        for (int gap : gaps)
+        {
+            const Result x = run (src, gap, gain, offset, sens, 8.0, 2.0, 1.5, 0.90);
+            auto getClass = [&] (const std::array<double, 14>& d) -> const char*
+            {
+                const double scores[] = { d[7], d[8], d[9], d[10], d[11] };
+                int best = 0;
+                for (int c = 1; c < 5; ++c)
+                    if (scores[c] > scores[best]) best = c;
+                return scores[best] >= 0.35 ? names[best] : "SIN_DISPARO";
+            };
+            std::cout << sens << '\t' << gap << '\t' << gain << '\t' << offset << '\t' << x.rows.size() << '\t';
+            if (!x.rows.empty())
+                std::cout << (1000.0 * x.rows[0][0] / src.sampleRate) << '\t' << getClass (x.rows[0]);
+            else
+                std::cout << "-\tSIN_ONSET";
+            std::cout << '\t';
+            if (x.rows.size() > 1)
+                std::cout << (1000.0 * x.rows[1][0] / src.sampleRate) << '\t' << getClass (x.rows[1]);
+            else
+                std::cout << "-\tNO_DETECTADO";
+            std::cout << '\n';
+        }
     }
     return 0;
 }
