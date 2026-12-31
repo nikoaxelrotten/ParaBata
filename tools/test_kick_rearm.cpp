@@ -71,7 +71,7 @@ bool readWav (const std::string& path, Wav& w)
     return true;
 }
 struct Result { int onsets = 0, kicks = 0; std::vector<double> onsetMs, hitMs; std::vector<std::array<double, 14>> rows; std::vector<std::pair<double, int>> allHits; std::vector<pb::Separator::DebugDetectorSample> detectorTrace; };
-Result run (const Wav& src, int gapMs, double secondGain, double secondOffsetMs, double sensitivity, double rearmMinMs, double rearmStableMs, double rearmMultiplier, double subtractionAmount)
+Result run (const Wav& src, int gapMs, double secondGain, double secondOffsetMs, double sensitivity, double rearmMinMs, double rearmStableMs, double rearmMultiplier, double subtractionAmount, double subtractionFloor)
 {
     const int gap = gapMs < 0 ? 0 : (int)std::lround (gapMs * 0.001 * src.sampleRate);
     const size_t offsetSamples = (size_t) std::lround (secondOffsetMs * 0.001 * src.sampleRate);
@@ -84,6 +84,7 @@ Result run (const Wav& src, int gapMs, double secondGain, double secondOffsetMs,
 
     pb::Separator sep;
     sep.debugPreviousSubtractionAmount = subtractionAmount;
+    sep.debugSubtractionFloor = subtractionFloor;
     sep.debugRearmMinMs = rearmMinMs;
     sep.debugRearmStableMs = rearmStableMs;
     sep.debugRearmMultiplier = rearmMultiplier;
@@ -118,44 +119,46 @@ Result run (const Wav& src, int gapMs, double secondGain, double secondOffsetMs,
 }
 int main (int argc, char** argv)
 {
-    if (argc < 2) { std::cout << "Uso: test_kick_rearm.exe \"ruta\\al\\kick.wav\"\\n"; return 2; }
+    if (argc < 2) { std::cout << "Uso: test_kick_rearm.exe \"ruta\\al\\kick.wav\"\n"; return 2; }
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (5);
-    std::cout << "Comparacion de rasgos: golpe aislado vs segundo golpe al 85%, gap 42 ms.\\n";
-    std::cout << "Rearme 1.5x / 8 ms / 2 ms. Sensibilidades 5, 8 y 10.\\n";
+    std::cout << "Piso espectral: resta fija 0.90; se conserva un minimo de energia del espectro actual.\n";
+    std::cout << "Rearme 1.5x / 8 ms / 2 ms. Golpes sinteticos al 85% y 100%.\n";
     const double sensitivities[] = { 5.0, 8.0, 10.0 };
-    const double amounts[] = { 0.0, 0.25, 0.50, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90 };
-    auto printFeatures = [] (const char* label, const Result& r, size_t i)
-    {
-        if (i >= r.rows.size()) { std::cout << label << "\tNO DETECTADO\\n"; return; }
-        const auto& d = r.rows[i];
-        std::cout << label << "\t onset=" << r.onsetMs[i]
-                  << "\t Pk=" << d[1] << "\t Pt=" << d[2] << "\t Ps=" << d[3]
-                  << "\t centroid=" << d[4] << "\t lowShare=" << d[5]
-                  << "\t airShare=" << d[6] << "\t Kick=" << d[7]
-                  << "\t Snare=" << d[8] << "\t Tom=" << d[9]
-                  << "\t RMS=" << d[12] << "\t f0=" << d[13] << "\\n";
-    };
+    const double floors[] = { 0.0, 0.05, 0.10, 0.20, 0.35 };
+    const int gaps[] = { 38, 42, 50 };
+    const double gains[] = { 0.85, 1.00 };
     for (double sens : sensitivities)
     {
-        std::cout << "\\n=== SENSIBILIDAD " << sens << " ===\\n";
-        std::cout << "Resta\\tOnsets aislado\\tOnsets doble\\tClase segundo\\n";
-        for (double amount : amounts)
+        std::cout << "\n=== SENSIBILIDAD " << sens << " ===\n";
+        for (double gain : gains)
         {
-            const Result isolated = run (src, -1, 1.0, 0.0, sens, 8.0, 2.0, 1.5, amount);
-            const Result test = run (src, 42, 0.85, 0.0, sens, 8.0, 2.0, 1.5, amount);
-            std::cout << amount << "\\t" << isolated.rows.size() << "\\t" << test.rows.size() << "\\t";
-            if (test.allHits.size() > 1)
-            {
-                const int cls = test.allHits[1].second;
-                const char* name = cls == pb::Kick ? "KICK" : cls == pb::Snare ? "SNARE" : cls == pb::Toms ? "TOMS" : cls == pb::Hat ? "HAT" : "CYM";
-                std::cout << name;
-            }
-            else std::cout << "SIN SEGUNDO HIT";
-            std::cout << "\\n";
-            printFeatures("  AISLADO", isolated, 0);
-            printFeatures("  EVENTO 2", test, 1);
+            std::cout << "\nSegundo golpe " << gain * 100.0 << "%\n";
+            std::cout << "Piso\tGap\tOnsets\tClase2\tPk2\tPs2\tLow2\tCent2\tf02\n";
+            for (double floor : floors)
+                for (int gap : gaps)
+                {
+                    const Result isolated = run (src, -1, 1.0, 0.0, sens, 8.0, 2.0, 1.5, 0.90, floor);
+                    const Result test = run (src, gap, gain, 0.0, sens, 8.0, 2.0, 1.5, 0.90, floor);
+                    const bool found = test.allHits.size() > 1;
+                    const char* name = "NO";
+                    if (found)
+                    {
+                        const int cls = test.allHits[1].second;
+                        name = cls == pb::Kick ? "KICK" : cls == pb::Snare ? "SNARE" : cls == pb::Toms ? "TOMS" : cls == pb::Hat ? "HAT" : "CYM";
+                    }
+                    std::cout << floor << "\t" << gap << "\t" << test.rows.size() << "\t" << name;
+                    if (test.rows.size() > 1)
+                    {
+                        const auto& d = test.rows[1];
+                        std::cout << "\t" << d[1] << "\t" << d[3] << "\t" << d[5] << "\t" << d[4] << "\t" << d[13];
+                    }
+                    else std::cout << "\t-\t-\t-\t-\t-";
+                    std::cout << "\n";
+                    if (isolated.rows.size() != 1 || isolated.allHits.size() != 1 || isolated.allHits[0].second != pb::Kick)
+                        std::cout << "AVISO: el golpe aislado no produjo exactamente un KICK (onsets=" << isolated.rows.size() << ").\n";
+                }
         }
     }
     return 0;
