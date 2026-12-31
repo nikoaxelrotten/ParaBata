@@ -71,7 +71,7 @@ bool readWav (const std::string& path, Wav& w)
     return true;
 }
 struct Result { int onsets = 0, kicks = 0; std::vector<double> onsetMs, hitMs; std::vector<std::array<double, 14>> rows; std::vector<std::pair<double, int>> allHits; };
-Result run (const Wav& src, int gapMs, double rearmMinMs, double rearmStableMs, double rearmMultiplier)
+Result run (const Wav& src, int gapMs, double rearmMinMs, double rearmStableMs, double rearmMultiplier, double subtractionAmount)
 {
     const int gap = gapMs < 0 ? 0 : (int)std::lround (gapMs * 0.001 * src.sampleRate);
     const size_t secondAt = gapMs < 0 ? src.left.size() : (size_t)gap;
@@ -82,7 +82,7 @@ Result run (const Wav& src, int gapMs, double rearmMinMs, double rearmStableMs, 
         for (size_t i = 0; i < src.left.size(); ++i) { l[secondAt + i] += src.left[i]; r[secondAt + i] += src.right[i]; }
 
     pb::Separator sep;
-    sep.debugDisablePreviousSubtraction = true; // aisla la deteccion del problema de resta espectral
+    sep.debugPreviousSubtractionAmount = subtractionAmount;
     sep.debugRearmMinMs = rearmMinMs;
     sep.debugRearmStableMs = rearmStableMs;
     sep.debugRearmMultiplier = rearmMultiplier;
@@ -119,30 +119,31 @@ int main (int argc, char** argv)
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (2);
-    std::cout << "Fuente: " << argv[1] << "\nSample rate: " << src.sampleRate << " Hz | duracion: " << (1000.0 * src.left.size() / src.sampleRate) << " ms\n";
-    std::cout << "Se superponen dos copias identicas del mismo golpe, sin alterar el audio fuente.\n";
-    std::cout << "Barrido de rearme: se varia el nivel de histeresis y se mantiene SIN_RESTA.\n";
-    std::cout << "Multiplicador mayor = permite rearmar mientras queda mas cola residual.\n\n";
-    const double multipliers[] = { 1.5, 2.0, 2.5, 3.0, 4.0, 6.0 };
-    const double minMs[] = { 0.0, 4.0, 8.0 };
-    const double stableMs[] = { 1.0, 2.0 };
-    const int gaps[] = { -1, 30, 34, 36, 38, 40 };
-    std::cout << "Nivel\tMinimo\tEstable\tGap\tOnsets\tKICKs\tOnsets(ms)\tDisparos(ms:clase)\n";
-    for (double mult : multipliers)
-    for (double minDelay : minMs)
-    for (double stable : stableMs)
+    std::cout << "Comparacion de resta espectral sobre el mismo one-shot.\n";
+    std::cout << "0.00 = sin resta; 0.90 = resta original. Rearme fijo: 1.5x, 8 ms, 2 ms.\n";
+    const double amounts[] = { 0.0, 0.25, 0.50, 0.70, 0.90 };
+    const int gaps[] = { -1, 38, 40, 42, 44 };
+    static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
+    std::cout << "\nResta\tGap\tOnset\tClase\tKickScore\tSnareScore\tLowShare\tPkRatio\tPtRatio\tPsRatio\tf0\tRMS\n";
+    for (double amount : amounts)
     for (int gap : gaps)
     {
-        const Result x = run (src, gap, minDelay, stable, mult);
-        std::cout << mult << '\t' << minDelay << '\t' << stable << '\t' << (gap < 0 ? 0 : gap) << '\t' << x.onsets << '\t' << x.kicks << '\t';
-        for (size_t i = 0; i < x.onsetMs.size(); ++i) std::cout << (i ? ", " : "") << x.onsetMs[i];
-        std::cout << '\t';
-        for (size_t i = 0; i < x.allHits.size(); ++i)
+        const Result x = run (src, gap, 8.0, 2.0, 1.5, amount);
+        if (x.rows.empty())
         {
-            static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
-            std::cout << (i ? ", " : "") << x.allHits[i].first << ":" << names[x.allHits[i].second];
+            std::cout << amount << '\t' << (gap < 0 ? 0 : gap) << "\tSIN_ONSET\n";
+            continue;
         }
-        std::cout << '\n';
+        for (size_t i = 0; i < x.rows.size(); ++i)
+        {
+            const auto& d = x.rows[i];
+            const char* cls = i < x.allHits.size() ? names[x.allHits[i].second] : "SIN_DISPARO";
+            std::cout << amount << '\t' << (gap < 0 ? 0 : gap) << '\t'
+                      << (1000.0 * d[0] / src.sampleRate) << '\t' << cls << '\t'
+                      << d[7] << '\t' << d[8] << '\t' << d[5] << '\t'
+                      << d[1] << '\t' << d[2] << '\t' << d[3] << '\t'
+                      << d[13] << '\t' << d[12] << '\n';
+        }
     }
     return 0;
 }
