@@ -123,6 +123,9 @@ struct SepParams
     float hatCym = 5.0f;                            // 0..10: 0 = mas golpes se toman como Hi-Hat, 10 = mas como Cymbals
     float tomSnare = 5.0f;                          // 0..10: 0 = mas golpes se toman como Toms, 10 = mas como Snare (frontera 210 -> 90 Hz)
     float tailMs[kHitStems] = { 120.0f, 160.0f, 350.0f, 60.0f, 1800.0f };   // cuanto dura abierta cada pieza
+#ifdef PB_DEBUG
+    bool debugDisablePreviousSubtraction = false;   // solo para pruebas: compara el espectro sin restar la ventana previa
+#endif
 };
 
 class Separator
@@ -307,7 +310,7 @@ private:
         for (int k = 0; k < nb; ++k)
         {
             const double p1 = std::norm (a[(size_t) k]), p0 = std::norm (a2[(size_t) k]);
-            mag[k] = std::sqrt (std::max (0.0, p1 - 0.9 * p0));
+            mag[k] = std::sqrt (std::max (0.0, debugDisablePreviousSubtraction ? p1 : p1 - 0.9 * p0));
         }
         auto peakIn = [&] (int lo, int hi) { double m = 0.0; for (int k = lo; k < hi; ++k) m = std::max (m, mag[k]); return m; };
         auto energy = [&] (int lo, int hi) { double e = 0.0; for (int k = lo; k < hi; ++k) e += mag[k] * mag[k]; return e; };
