@@ -71,7 +71,7 @@ bool readWav (const std::string& path, Wav& w)
     return true;
 }
 struct Result { int onsets = 0, kicks = 0; std::vector<double> onsetMs, hitMs; std::vector<std::array<double, 14>> rows; std::vector<std::pair<double, int>> allHits; };
-Result run (const Wav& src, int gapMs)
+Result run (const Wav& src, int gapMs, bool disablePreviousSubtraction)
 {
     const int gap = gapMs < 0 ? 0 : (int)std::lround (gapMs * 0.001 * src.sampleRate);
     const size_t secondAt = gapMs < 0 ? src.left.size() : (size_t)gap;
@@ -83,6 +83,7 @@ Result run (const Wav& src, int gapMs)
 
     pb::Separator sep; sep.prepare (src.sampleRate);
     pb::SepParams params;
+    params.debugDisablePreviousSubtraction = disablePreviousSubtraction;
     constexpr int block = 512;
     std::array<float, block> outL[pb::kStems], outR[pb::kStems];
     float* outLp[pb::kStems]; float* outRp[pb::kStems];
@@ -116,13 +117,15 @@ int main (int argc, char** argv)
     std::cout << std::fixed << std::setprecision (2);
     std::cout << "Fuente: " << argv[1] << "\nSample rate: " << src.sampleRate << " Hz | duracion: " << (1000.0 * src.left.size() / src.sampleRate) << " ms\n";
     std::cout << "Se superponen dos copias identicas del mismo golpe, sin alterar el audio fuente.\n";
+    std::cout << "RESTA = algoritmo actual; SIN_RESTA = no descuenta la ventana previa.\n";
     std::cout << "Gap = separacion entre comienzos de las copias. El caso AISLADO mide solo la primera.\n\n";
     const int gaps[] = { -1, 30, 34, 36, 38, 40, 42, 44, 46, 48, 50, 55, 60, 80 };
-    std::cout << "Caso\tGap\tOnsets\tKICKs\tOnset(ms)\tPk/max\tlowShare\tKick\tSnare\tToms\tRMS\tf0(Hz)\tDisparos(ms:clase)\n";
+    std::cout << "Modo\tCaso\tGap\tOnsets\tKICKs\tOnset(ms)\tPk/max\tlowShare\tKick\tSnare\tToms\tRMS\tf0(Hz)\tDisparos(ms:clase)\n";
     for (int gap : gaps)
+    for (bool noSubtract : { false, true })
     {
-        const Result x = run (src, gap);
-        std::cout << (gap < 0 ? "Aislado" : "Doble") << '\t' << (gap < 0 ? 0 : gap) << '\t' << x.onsets << '\t' << x.kicks << '\t';
+        const Result x = run (src, gap, noSubtract);
+        std::cout << (noSubtract ? "SIN_RESTA" : "RESTA") << '\t' << (gap < 0 ? "Aislado" : "Doble") << '\t' << (gap < 0 ? 0 : gap) << '\t' << x.onsets << '\t' << x.kicks << '\t';
         for (size_t i = 0; i < x.onsetMs.size(); ++i) std::cout << (i ? ", " : "") << x.onsetMs[i];
         std::cout << '\t';
         for (size_t i = 0; i < x.rows.size(); ++i)
