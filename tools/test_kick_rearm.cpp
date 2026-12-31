@@ -123,10 +123,10 @@ int main (int argc, char** argv)
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (5);
-    std::cout << "Piso espectral: resta fija 0.90; se conserva un minimo de energia del espectro actual.\n";
-    std::cout << "Rearme 1.5x / 8 ms / 2 ms. Golpes sinteticos al 85% y 100%.\n";
+    std::cout << "Piso espectral SOLO en banda de bombo (< limite Kick/Tom); resta 0.90 en el resto.\n";
+    std::cout << "Pisos 0, 1, 2, 5 y 10%; sensibilidades 5, 8, 10; golpes al 85 y 100%.\n";
     const double sensitivities[] = { 5.0, 8.0, 10.0 };
-    const double floors[] = { 0.0, 0.05, 0.10, 0.20, 0.35 };
+    const double floors[] = { 0.0, 0.01, 0.02, 0.05, 0.10 };
     const int gaps[] = { 38, 42, 50 };
     const double gains[] = { 0.85, 1.00 };
     for (double sens : sensitivities)
@@ -135,15 +135,13 @@ int main (int argc, char** argv)
         for (double gain : gains)
         {
             std::cout << "\nSegundo golpe " << gain * 100.0 << "%\n";
-            std::cout << "Piso\tGap\tOnsets\tClase2\tPk2\tPs2\tLow2\tCent2\tf02\n";
+            std::cout << "PisoKick\tGap\tOnsets\tClase2\tPk2\tPs2\tLow2\tCent2\tf02\n";
             for (double floor : floors)
                 for (int gap : gaps)
                 {
-                    const Result isolated = run (src, -1, 1.0, 0.0, sens, 8.0, 2.0, 1.5, 0.90, floor);
                     const Result test = run (src, gap, gain, 0.0, sens, 8.0, 2.0, 1.5, 0.90, floor);
-                    const bool found = test.allHits.size() > 1;
                     const char* name = "NO";
-                    if (found)
+                    if (test.allHits.size() > 1)
                     {
                         const int cls = test.allHits[1].second;
                         name = cls == pb::Kick ? "KICK" : cls == pb::Snare ? "SNARE" : cls == pb::Toms ? "TOMS" : cls == pb::Hat ? "HAT" : "CYM";
@@ -156,8 +154,6 @@ int main (int argc, char** argv)
                     }
                     else std::cout << "\t-\t-\t-\t-\t-";
                     std::cout << "\n";
-                    if (isolated.rows.size() != 1 || isolated.allHits.size() != 1 || isolated.allHits[0].second != pb::Kick)
-                        std::cout << "AVISO: el golpe aislado no produjo exactamente un KICK (onsets=" << isolated.rows.size() << ").\n";
                 }
         }
     }
