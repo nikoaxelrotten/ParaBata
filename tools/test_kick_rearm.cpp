@@ -133,25 +133,25 @@ int main (int argc, char** argv)
         std::cout << "\n=== SENSIBILIDAD " << sens << " | UMBRAL RATIO " << thresholdRatio << " ===\n";
         std::cout << "Aislado: " << isolated.rows.size() << " onset(s). Segundo al 85%, gap 42 ms: "
                   << test.rows.size() << " onset(s).\n";
-        std::cout << "Tiempo(ms)\tEnv\tBase\tEnv/Base\tMargenTrigger\tMargenRearme\tBanda\tArmado\tDisarm(ms)\tEstable(ms)\tOnset\tBajoRearme\n";
-        std::cout << "Clasificacion de eventos (tiempo onset -> clase/tiempo hit):\\n";
+        std::cout << "Tiempo(ms)\tEnv\tBase\tEnv/Base\tMargenTrigger\tMargenRearme\tBanda\tArmado\tDisarm(ms)\tEstable(ms)\tOnset\tAceptado\tBajoRearme\n";
+        std::cout << "Clasificacion de eventos (tiempo onset -> clase/tiempo hit):\n";
         for (size_t i = 0; i < test.rows.size(); ++i)
         {
             const auto& d = test.rows[i];
             std::cout << "  onset " << test.onsetMs[i]
                       << " ms | KickScore=" << d[7] << " SnareScore=" << d[8]
                       << " TomScore=" << d[9] << " lowShare=" << d[5]
-                      << " f0=" << d[13] << " Hz\\n";
+                      << " f0=" << d[13] << " Hz\n";
         }
         for (const auto& h : test.allHits)
-            std::cout << "  hit " << h.first << " ms | clase=" << h.second << "\\n";
+            std::cout << "  hit " << h.first << " ms | clase=" << h.second << "\n";
         for (const auto& d : test.detectorTrace)
         {
             if (d.timeMs < 30.0 || d.timeMs > 52.0) continue;
             std::cout << d.timeMs << '\t' << d.env << '\t' << d.base << '\t' << d.ratio << '\t'
                       << d.triggerMargin << '\t' << d.rearmMargin << '\t' << d.band << '\t'
                       << (d.armed ? 1 : 0) << '\t' << (1000.0 * d.disarmedSamples / src.sampleRate) << '\t'
-                      << (1000.0 * d.rearmCount / src.sampleRate) << '\t' << (d.onset ? 1 : 0) << '\t'
+                      << (1000.0 * d.rearmCount / src.sampleRate) << '\t' << (d.onset ? 1 : 0) << '\t' << (d.accepted ? 1 : 0) << '\t'
                       << (d.belowRearm ? 1 : 0) << '\n';
         }
     }
