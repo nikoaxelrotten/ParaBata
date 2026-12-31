@@ -71,7 +71,7 @@ bool readWav (const std::string& path, Wav& w)
     return true;
 }
 struct Result { int onsets = 0, kicks = 0; std::vector<double> onsetMs, hitMs; std::vector<std::array<double, 14>> rows; std::vector<std::pair<double, int>> allHits; };
-Result run (const Wav& src, int gapMs, double secondGain, double rearmMinMs, double rearmStableMs, double rearmMultiplier, double subtractionAmount)
+Result run (const Wav& src, int gapMs, double secondGain, int secondPolarity, double rearmMinMs, double rearmStableMs, double rearmMultiplier, double subtractionAmount)
 {
     const int gap = gapMs < 0 ? 0 : (int)std::lround (gapMs * 0.001 * src.sampleRate);
     const size_t secondAt = gapMs < 0 ? src.left.size() : (size_t)gap;
@@ -79,7 +79,7 @@ Result run (const Wav& src, int gapMs, double secondGain, double rearmMinMs, dou
     std::vector<float> l(total, 0.0f), r(total, 0.0f);
     for (size_t i = 0; i < src.left.size(); ++i) { l[i] += src.left[i]; r[i] += src.right[i]; }
     if (gapMs >= 0)
-        for (size_t i = 0; i < src.left.size(); ++i) { l[secondAt + i] += (float) (secondGain * src.left[i]); r[secondAt + i] += (float) (secondGain * src.right[i]); }
+        for (size_t i = 0; i < src.left.size(); ++i) { l[secondAt + i] += (float) (secondGain * secondPolarity * src.left[i]); r[secondAt + i] += (float) (secondGain * secondPolarity * src.right[i]); }
 
     pb::Separator sep;
     sep.debugPreviousSubtractionAmount = subtractionAmount;
@@ -119,10 +119,11 @@ int main (int argc, char** argv)
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (2);
-    std::cout << "Barrido de intensidad: cantidad de onsets y clasificacion del segundo golpe.\n";
-    std::cout << "Rearme: 1.5x, 8 ms, 2 ms.\n";
-    const double amounts[] = { 0.70, 0.80, 0.90 };
-    const double gains[] = { 0.50, 0.65, 0.75, 0.85, 1.00, 1.15, 1.25 };
+    std::cout << "Prueba de polaridad del segundo golpe: normal (+) vs invertida (-).\\n";
+    std::cout << "Rearme: 1.5x, 8 ms, 2 ms.\\n";
+    const double amounts[] = { 0.70, 0.90 };
+    const double gains[] = { 0.75, 0.85, 1.00, 1.25 };
+    const int polarities[] = { 1, -1 };
     const int gaps[] = { 38, 40, 42, 44, 50 };
     static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
     std::cout << "\nResta\tGap\tGain2\tNOnsets\tOnset1\tClase1\tOnset2\tClase2\tf0_2\n";
