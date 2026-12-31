@@ -144,6 +144,7 @@ public:
     double debugRearmStableMs = 2.0;
     double debugRearmMultiplier = 1.5;
     double debugPreviousSubtractionAmount = 0.9; // 0 = sin resta; 0.9 = comportamiento original
+    double debugSubtractionFloor = 0.0; // piso espectral relativo a la energia actual, solo diagnostico
 #endif
     static constexpr int kMaxHits = 128;
 
@@ -376,7 +377,7 @@ private:
         {
             const double p1 = std::norm (a[(size_t) k]), p0 = std::norm (a2[(size_t) k]);
 #ifdef PB_DEBUG
-            const double power = std::max (0.0, p1 - debugPreviousSubtractionAmount * p0);
+            const double power = std::max (debugSubtractionFloor * p1, p1 - debugPreviousSubtractionAmount * p0);
 #else
             const double power = std::max (0.0, p1 - 0.9 * p0);
 #endif
