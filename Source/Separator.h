@@ -131,6 +131,13 @@ class Separator
 {
 public:
 #ifdef PB_DEBUG
+    struct DebugDetectorSample
+    {
+        double timeMs = 0.0, env = 0.0, base = 0.0, ratio = 0.0;
+        double triggerMargin = 0.0, rearmMargin = 0.0;
+        int band = 0, disarmedSamples = 0, rearmCount = 0;
+        bool armed = false, onset = false, belowRearm = false;
+    };
     bool debugDisablePreviousSubtraction = false; // solo para pruebas del clasificador
     double debugRearmMinMs = 8.0;
     double debugRearmStableMs = 2.0;
@@ -174,6 +181,9 @@ public:
         for (int b = 0; b < kBands; ++b) env[b] = base[b] = 0.0;
         for (auto& a : act) a = 0.0;
         n = 0; nCaps = 0; detectorArmed = true; disarmedSamples = 0; rearmCount = 0; nPending = 0;
+#ifdef PB_DEBUG
+        debug.clear(); debugDetector.clear();
+#endif
         std::fill (ring.begin(), ring.end(), 0.0f);
         for (auto& c : hitCount) c = 0;
     }
@@ -220,9 +230,18 @@ public:
             ring[(size_t) (t & 16383)] = 0.5f * (xl + xr);
             bool onset = false;
             bool belowRearmLevel = true;
+#ifdef PB_DEBUG
+            double bestTriggerMargin = -1.0e30, bestRearmMargin = -1.0e30;
+            int diagnosticBand = 0;
+#endif
             for (int b = 0; b < kBands; ++b)
             {
                 if (env[b] > ratioThr * base[b] + 0.0015) onset = true;
+#ifdef PB_DEBUG
+                const double triggerMargin = env[b] - ratioThr * base[b] - 0.0015;
+                if (triggerMargin > bestTriggerMargin) { bestTriggerMargin = triggerMargin; diagnosticBand = b; }
+                bestRearmMargin = std::max (bestRearmMargin, env[b] - debugRearmMultiplier * base[b] - 0.0015);
+#endif
                 // Hysteresis: a new hit is accepted only after the fast envelope has
                 // returned close to its slower local baseline in every band.
 #ifdef PB_DEBUG
@@ -231,6 +250,9 @@ public:
                 if (env[b] > 1.5 * base[b] + 0.0015) belowRearmLevel = false;
 #endif
             }
+#ifdef PB_DEBUG
+            const bool wasArmed = detectorArmed;
+#endif
             if (! detectorArmed)
             {
                 ++disarmedSamples;
@@ -245,6 +267,16 @@ public:
                 disarmedSamples = 0;
                 rearmCount = 0;
             }
+#ifdef PB_DEBUG
+            const int traceInterval = std::max (1, (int) std::lround (0.0005 * fs));
+            if ((t % traceInterval) == 0 || onset || wasArmed != detectorArmed)
+            {
+                const int b = diagnosticBand;
+                debugDetector.push_back ({ 1000.0 * t / fs, env[b], base[b],
+                    env[b] / std::max (1.0e-12, base[b]), bestTriggerMargin, bestRearmMargin,
+                    b, disarmedSamples, rearmCount, detectorArmed, onset, belowRearmLevel });
+            }
+#endif
             for (int k = 0; k < nCaps;)
             {
                 if (t - caps[k] >= fftN) { classify (caps[k], p); caps[k] = caps[--nCaps]; }
@@ -377,6 +409,9 @@ private:
 #ifdef PB_DEBUG
 public:
     std::vector<std::array<double, 14>> debug;
+#ifdef PB_DEBUG
+    std::vector<DebugDetectorSample> debugDetector;
+#endif
 private:
 #endif
     static constexpr int kMaxPending = 64;
