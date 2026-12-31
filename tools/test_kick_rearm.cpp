@@ -189,7 +189,7 @@ int main (int argc, char** argv)
                 }
         }
     }
-    std::cout << "\\n=== REGRESION SINTETICA: CAJA Y TOMS (NO SON GRABACIONES REALES) ===\\n";
+    std::cout << "\n=== REGRESION SINTETICA: CAJA Y TOMS (NO SON GRABACIONES REALES) ===\n";
     for (int kind : { 1, 2 })
     {
         const Wav synthetic = makeSyntheticDrum (src.sampleRate, kind);
@@ -202,7 +202,7 @@ int main (int argc, char** argv)
             std::cout << label << " piso=" << floor
                       << " aislado=" << (isolated.allHits.empty() ? "NINGUNO" : clsName (isolated.allHits[0].second))
                       << " doble_evento2=" << (repeated.allHits.size() < 2 ? "NO_DETECTADO" : clsName (repeated.allHits[1].second))
-                      << " onsets=" << repeated.rows.size() << "\\n";
+                      << " onsets=" << repeated.rows.size() << "\n";
         }
     }
     return 0;
