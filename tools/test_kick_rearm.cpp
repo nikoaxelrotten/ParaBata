@@ -119,13 +119,13 @@ int main (int argc, char** argv)
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (2);
-    std::cout << "Prueba de robustez: segundo golpe con distintas intensidades.\\n";
-    std::cout << "Resta espectral: 0.70, 0.80 y 0.90 (original). Rearme: 1.5x, 8 ms, 2 ms.\\n";
+    std::cout << "Prueba de robustez: segundo golpe con distintas intensidades.\n";
+    std::cout << "Resta espectral: 0.70, 0.80 y 0.90 (original). Rearme: 1.5x, 8 ms, 2 ms.\n";
     const double amounts[] = { 0.70, 0.80, 0.90 };
     const double gains[] = { 0.50, 0.75, 1.00, 1.25 };
     const int gaps[] = { -1, 38, 40, 42, 44, 50, 60 };
     static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
-    std::cout << "\\nResta\\tGap\\tGain2\\tOnset\\tClase\\tKickScore\\tSnareScore\\tf0\\tRMS\\n";
+    std::cout << "\nResta\tGap\tGain2\tOnset\tClase\tKickScore\tSnareScore\tf0\tRMS\n";
     for (double amount : amounts)
     for (double gain : gains)
     for (int gap : gaps)
@@ -134,7 +134,7 @@ int main (int argc, char** argv)
         const Result x = run (src, gap, gain, 8.0, 2.0, 1.5, amount);
         if (x.rows.empty())
         {
-            std::cout << amount << '\\t' << (gap < 0 ? 0 : gap) << '\\t' << gain << "\\tSIN_ONSET\\n";
+            std::cout << amount << '\t' << (gap < 0 ? 0 : gap) << '\t' << gain << "\tSIN_ONSET\n";
             continue;
         }
         for (const auto& d : x.rows)
@@ -144,9 +144,9 @@ int main (int argc, char** argv)
             for (int c = 1; c < 5; ++c)
                 if (scores[c] > scores[best]) best = c;
             const char* cls = scores[best] >= 0.35 ? names[best] : "SIN_DISPARO";
-            std::cout << amount << '\\t' << (gap < 0 ? 0 : gap) << '\\t' << gain << '\\t'
-                      << (1000.0 * d[0] / src.sampleRate) << '\\t' << cls << '\\t'
-                      << d[7] << '\\t' << d[8] << '\\t' << d[13] << '\\t' << d[12] << '\\n';
+            std::cout << amount << '\t' << (gap < 0 ? 0 : gap) << '\t' << gain << '\t'
+                      << (1000.0 * d[0] / src.sampleRate) << '\t' << cls << '\t'
+                      << d[7] << '\t' << d[8] << '\t' << d[13] << '\t' << d[12] << '\n';
         }
     }
     return 0;
