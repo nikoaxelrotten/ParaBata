@@ -137,7 +137,11 @@ int main (int argc, char** argv)
         for (size_t i = 0; i < x.rows.size(); ++i)
         {
             const auto& d = x.rows[i];
-            const double scores[] = { d[7], d[8], d[9], d[10], d[11] };\n            int best = 0; for (int c = 1; c < 5; ++c) if (scores[c] > scores[best]) best = c;\n            const char* cls = scores[best] >= 0.35 ? names[best] : "SIN_DISPARO";
+            const double scores[] = { d[7], d[8], d[9], d[10], d[11] };
+            int best = 0;
+            for (int c = 1; c < 5; ++c)
+                if (scores[c] > scores[best]) best = c;
+            const char* cls = scores[best] >= 0.35 ? names[best] : "SIN_DISPARO";
             std::cout << amount << '\t' << (gap < 0 ? 0 : gap) << '\t'
                       << (1000.0 * d[0] / src.sampleRate) << '\t' << cls << '\t'
                       << d[7] << '\t' << d[8] << '\t' << d[5] << '\t'
