@@ -70,7 +70,7 @@ bool readWav (const std::string& path, Wav& w)
     for (size_t i = 0; i < frames; ++i) { const size_t p = dataStart + i * align; w.left[i] = decode(p); w.right[i] = channels > 1 ? decode(p + bytes) : w.left[i]; }
     return true;
 }
-struct Result { int onsets = 0, kicks = 0; std::vector<double> onsetMs, hitMs; std::vector<std::array<double, 14>> rows; std::vector<std::pair<double, int>> allHits; };
+struct Result { int onsets = 0, kicks = 0; std::vector<double> onsetMs, hitMs; std::vector<std::array<double, 14>> rows; std::vector<std::pair<double, int>> allHits; std::vector<pb::Separator::DebugDetectorSample> detectorTrace; };
 Result run (const Wav& src, int gapMs, double secondGain, double secondOffsetMs, double sensitivity, double rearmMinMs, double rearmStableMs, double rearmMultiplier, double subtractionAmount)
 {
     const int gap = gapMs < 0 ? 0 : (int)std::lround (gapMs * 0.001 * src.sampleRate);
@@ -112,6 +112,7 @@ Result run (const Wav& src, int gapMs, double secondGain, double secondOffsetMs,
     }
     for (const auto& d : sep.debug) { result.onsetMs.push_back (1000.0 * d[0] / src.sampleRate); result.rows.push_back (d); }
     result.onsets = (int)result.onsetMs.size();
+    result.detectorTrace = sep.debugDetector;
     return result;
 }
 }
@@ -120,50 +121,27 @@ int main (int argc, char** argv)
     if (argc < 2) { std::cout << "Uso: test_kick_rearm.exe \"ruta\\al\\kick.wav\"\n"; return 2; }
     Wav src;
     if (!readWav (argv[1], src)) return 1;
-    std::cout << std::fixed << std::setprecision (2);
-    std::cout << "Barrido de sensibilidad del detector de onsets.\n";
-    std::cout << "Segundo golpe al 65, 75, 85 y 100%; offsets 0 y 0.50 ms.\n";
-    std::cout << "Incluye caso aislado para vigilar falsos positivos.\n";
-    std::cout << "Rearme: 1.5x, 8 ms, 2 ms. Resta: 0.90.\n";
-    const double sensitivities[] = { 5.0, 6.0, 7.0, 8.0, 9.0, 10.0 };
-    const double gains[] = { 0.65, 0.75, 0.85, 1.00 };
-    const double offsets[] = { 0.00, 0.50 };
-    const int gaps[] = { 38, 42, 50 };
-    static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
-    std::cout << "\nSens\tGap\tGain2\tOffset\tNOnsets\tOnset1\tClase1\tOnset2\tClase2\n";
+    std::cout << std::fixed << std::setprecision (5);
+    std::cout << "Diagnostico interno del detector: segundo golpe al 85%, gap 42 ms.\n";
+    std::cout << "Sensibilidades 5, 8 y 10. Resta 0.90. Rearme 1.5x / 8 ms / 2 ms.\n";
+    const double sensitivities[] = { 5.0, 8.0, 10.0 };
     for (double sens : sensitivities)
     {
+        const double thresholdRatio = 3.0 - 1.4 * sens / 10.0;
         const Result isolated = run (src, -1, 1.0, 0.0, sens, 8.0, 2.0, 1.5, 0.90);
-        std::cout << sens << "\tAISLADO\t-\t-\t" << isolated.rows.size() << '\t';
-        if (!isolated.rows.empty())
-            std::cout << (1000.0 * isolated.rows[0][0] / src.sampleRate) << '\t' << "KICK";
-        else
-            std::cout << "-\tSIN_ONSET";
-        std::cout << "\t-\t-\n";
-        for (double gain : gains)
-        for (double offset : offsets)
-        for (int gap : gaps)
+        const Result test = run (src, 42, 0.85, 0.0, sens, 8.0, 2.0, 1.5, 0.90);
+        std::cout << "\n=== SENSIBILIDAD " << sens << " | UMBRAL RATIO " << thresholdRatio << " ===\n";
+        std::cout << "Aislado: " << isolated.rows.size() << " onset(s). Segundo al 85%, gap 42 ms: "
+                  << test.rows.size() << " onset(s).\n";
+        std::cout << "Tiempo(ms)\tEnv\tBase\tEnv/Base\tMargenTrigger\tMargenRearme\tBanda\tArmado\tDisarm(ms)\tEstable(ms)\tOnset\tBajoRearme\n";
+        for (const auto& d : test.detectorTrace)
         {
-            const Result x = run (src, gap, gain, offset, sens, 8.0, 2.0, 1.5, 0.90);
-            auto getClass = [&] (const std::array<double, 14>& d) -> const char*
-            {
-                const double scores[] = { d[7], d[8], d[9], d[10], d[11] };
-                int best = 0;
-                for (int c = 1; c < 5; ++c)
-                    if (scores[c] > scores[best]) best = c;
-                return scores[best] >= 0.35 ? names[best] : "SIN_DISPARO";
-            };
-            std::cout << sens << '\t' << gap << '\t' << gain << '\t' << offset << '\t' << x.rows.size() << '\t';
-            if (!x.rows.empty())
-                std::cout << (1000.0 * x.rows[0][0] / src.sampleRate) << '\t' << getClass (x.rows[0]);
-            else
-                std::cout << "-\tSIN_ONSET";
-            std::cout << '\t';
-            if (x.rows.size() > 1)
-                std::cout << (1000.0 * x.rows[1][0] / src.sampleRate) << '\t' << getClass (x.rows[1]);
-            else
-                std::cout << "-\tNO_DETECTADO";
-            std::cout << '\n';
+            if (d.timeMs < 30.0 || d.timeMs > 52.0) continue;
+            std::cout << d.timeMs << '\t' << d.env << '\t' << d.base << '\t' << d.ratio << '\t'
+                      << d.triggerMargin << '\t' << d.rearmMargin << '\t' << d.band << '\t'
+                      << (d.armed ? 1 : 0) << '\t' << (1000.0 * d.disarmedSamples / src.sampleRate) << '\t'
+                      << (1000.0 * d.rearmCount / src.sampleRate) << '\t' << (d.onset ? 1 : 0) << '\t'
+                      << (d.belowRearm ? 1 : 0) << '\n';
         }
     }
     return 0;
