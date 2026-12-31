@@ -122,37 +122,40 @@ int main (int argc, char** argv)
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (5);
-    std::cout << "Barrido de resta espectral: segundo golpe al 85%, gap 42 ms.\\n";
-    std::cout << "Rearme fijo: 1.5x / 8 ms / 2 ms. Sensibilidades 5, 8 y 10.\\n";
+    std::cout << "Comparacion de rasgos: golpe aislado vs segundo golpe al 85%, gap 42 ms.\\n";
+    std::cout << "Rearme 1.5x / 8 ms / 2 ms. Sensibilidades 5, 8 y 10.\\n";
     const double sensitivities[] = { 5.0, 8.0, 10.0 };
-    const double subtractionAmounts[] = { 0.0, 0.25, 0.50, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90 };
-    auto className = [] (int c) -> const char*
+    const double amounts[] = { 0.0, 0.25, 0.50, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90 };
+    auto printFeatures = [] (const char* label, const Result& r, size_t i)
     {
-        switch (c) { case pb::Kick: return "KICK"; case pb::Snare: return "SNARE"; case pb::Toms: return "TOMS"; case pb::Hat: return "HAT"; case pb::Cym: return "CYM"; default: return "?"; }
+        if (i >= r.rows.size()) { std::cout << label << "\tNO DETECTADO\\n"; return; }
+        const auto& d = r.rows[i];
+        std::cout << label << "\t onset=" << r.onsetMs[i]
+                  << "\t Pk=" << d[1] << "\t Pt=" << d[2] << "\t Ps=" << d[3]
+                  << "\t centroid=" << d[4] << "\t lowShare=" << d[5]
+                  << "\t airShare=" << d[6] << "\t Kick=" << d[7]
+                  << "\t Snare=" << d[8] << "\t Tom=" << d[9]
+                  << "\t RMS=" << d[12] << "\t f0=" << d[13] << "\\n";
     };
     for (double sens : sensitivities)
     {
         std::cout << "\\n=== SENSIBILIDAD " << sens << " ===\\n";
-        std::cout << "Resta\\tAislados\\tOnsets\\tEvento2(ms)\\tKick\\tSnare\\tTom\\tHits\\n";
-        for (double amount : subtractionAmounts)
+        std::cout << "Resta\\tOnsets aislado\\tOnsets doble\\tClase segundo\\n";
+        for (double amount : amounts)
         {
             const Result isolated = run (src, -1, 1.0, 0.0, sens, 8.0, 2.0, 1.5, amount);
             const Result test = run (src, 42, 0.85, 0.0, sens, 8.0, 2.0, 1.5, amount);
-            std::cout << amount << '\\t' << isolated.rows.size() << '\\t' << test.rows.size() << '\\t';
-            if (test.rows.size() > 1)
+            std::cout << amount << "\\t" << isolated.rows.size() << "\\t" << test.rows.size() << "\\t";
+            if (test.allHits.size() > 1)
             {
-                const auto& d = test.rows[1];
-                std::cout << test.onsetMs[1] << '\\t' << d[7] << '\\t' << d[8] << '\\t' << d[9] << '\\t';
+                const int cls = test.allHits[1].second;
+                const char* name = cls == pb::Kick ? "KICK" : cls == pb::Snare ? "SNARE" : cls == pb::Toms ? "TOMS" : cls == pb::Hat ? "HAT" : "CYM";
+                std::cout << name;
             }
-            else std::cout << "-\\t-\\t-\\t-\\t";
-            if (test.allHits.empty()) std::cout << "-";
-            else
-                for (size_t i = 0; i < test.allHits.size(); ++i)
-                {
-                    if (i) std::cout << ",";
-                    std::cout << className (test.allHits[i].second) << "@" << test.allHits[i].first;
-                }
-            std::cout << '\\n';
+            else std::cout << "SIN SEGUNDO HIT";
+            std::cout << "\\n";
+            printFeatures("  AISLADO", isolated, 0);
+            printFeatures("  EVENTO 2", test, 1);
         }
     }
     return 0;
