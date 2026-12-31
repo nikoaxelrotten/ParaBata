@@ -119,19 +119,20 @@ int main (int argc, char** argv)
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (2);
-    std::cout << "Prueba de polaridad del segundo golpe: normal (+) vs invertida (-).\\n";
-    std::cout << "Rearme: 1.5x, 8 ms, 2 ms.\\n";
+    std::cout << "Prueba de polaridad del segundo golpe: normal (+) vs invertida (-).\n";
+    std::cout << "Rearme: 1.5x, 8 ms, 2 ms.\n";
     const double amounts[] = { 0.70, 0.90 };
     const double gains[] = { 0.75, 0.85, 1.00, 1.25 };
     const int polarities[] = { 1, -1 };
     const int gaps[] = { 38, 40, 42, 44, 50 };
     static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
-    std::cout << "\nResta\tGap\tGain2\tNOnsets\tOnset1\tClase1\tOnset2\tClase2\tf0_2\n";
+    std::cout << "\nResta\tGap\tGain2\tPol\tNOnsets\tOnset1\tClase1\tOnset2\tClase2\tf0_2\n";
     for (double amount : amounts)
     for (double gain : gains)
+    for (int polarity : polarities)
     for (int gap : gaps)
     {
-        const Result x = run (src, gap, gain, 8.0, 2.0, 1.5, amount);
+        const Result x = run (src, gap, gain, polarity, 8.0, 2.0, 1.5, amount);
         auto getClass = [&] (const std::array<double, 14>& d) -> const char*
         {
             const double scores[] = { d[7], d[8], d[9], d[10], d[11] };
@@ -140,7 +141,8 @@ int main (int argc, char** argv)
                 if (scores[c] > scores[best]) best = c;
             return scores[best] >= 0.35 ? names[best] : "SIN_DISPARO";
         };
-        std::cout << amount << '\t' << gap << '\t' << gain << '\t' << x.rows.size() << '\t';
+        std::cout << amount << '\t' << gap << '\t' << gain << '\t'
+                  << (polarity > 0 ? "+" : "-") << '\t' << x.rows.size() << '\t';
         if (!x.rows.empty())
             std::cout << (1000.0 * x.rows[0][0] / src.sampleRate) << '\t' << getClass (x.rows[0]);
         else
