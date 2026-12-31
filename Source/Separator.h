@@ -137,6 +137,7 @@ public:
         double triggerMargin = 0.0, rearmMargin = 0.0;
         int band = 0, disarmedSamples = 0, rearmCount = 0;
         bool armed = false, onset = false, accepted = false, belowRearm = false;
+        std::array<double, kBands> bandRatio {}, bandTriggerMargin {};
     };
     bool debugDisablePreviousSubtraction = false; // solo para pruebas del clasificador
     double debugRearmMinMs = 8.0;
@@ -233,12 +234,15 @@ public:
 #ifdef PB_DEBUG
             double bestTriggerMargin = -1.0e30, bestRearmMargin = -1.0e30;
             int diagnosticBand = 0;
+            std::array<double, kBands> bandRatio {}, bandTriggerMargin {};
 #endif
             for (int b = 0; b < kBands; ++b)
             {
                 if (env[b] > ratioThr * base[b] + 0.0015) onset = true;
 #ifdef PB_DEBUG
                 const double triggerMargin = env[b] - ratioThr * base[b] - 0.0015;
+                bandRatio[(size_t) b] = env[b] / std::max (1.0e-12, base[b]);
+                bandTriggerMargin[(size_t) b] = triggerMargin;
                 if (triggerMargin > bestTriggerMargin) { bestTriggerMargin = triggerMargin; diagnosticBand = b; }
                 bestRearmMargin = std::max (bestRearmMargin, env[b] - debugRearmMultiplier * base[b] - 0.0015);
 #endif
@@ -272,9 +276,23 @@ public:
             if ((t % traceInterval) == 0 || onset || wasArmed != detectorArmed)
             {
                 const int b = diagnosticBand;
-                debugDetector.push_back ({ 1000.0 * t / fs, env[b], base[b],
-                    env[b] / std::max (1.0e-12, base[b]), bestTriggerMargin, bestRearmMargin,
-                    b, disarmedSamples, rearmCount, detectorArmed, onset, (wasArmed && onset), belowRearmLevel });
+                DebugDetectorSample sample;
+                sample.timeMs = 1000.0 * t / fs;
+                sample.env = env[b];
+                sample.base = base[b];
+                sample.ratio = env[b] / std::max (1.0e-12, base[b]);
+                sample.triggerMargin = bestTriggerMargin;
+                sample.rearmMargin = bestRearmMargin;
+                sample.band = b;
+                sample.disarmedSamples = disarmedSamples;
+                sample.rearmCount = rearmCount;
+                sample.armed = detectorArmed;
+                sample.onset = onset;
+                sample.accepted = wasArmed && onset;
+                sample.belowRearm = belowRearmLevel;
+                sample.bandRatio = bandRatio;
+                sample.bandTriggerMargin = bandTriggerMargin;
+                debugDetector.push_back (sample);
             }
 #endif
             for (int k = 0; k < nCaps;)
