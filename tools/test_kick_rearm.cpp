@@ -118,50 +118,41 @@ Result run (const Wav& src, int gapMs, double secondGain, double secondOffsetMs,
 }
 int main (int argc, char** argv)
 {
-    if (argc < 2) { std::cout << "Uso: test_kick_rearm.exe \"ruta\\al\\kick.wav\"\n"; return 2; }
+    if (argc < 2) { std::cout << "Uso: test_kick_rearm.exe \"ruta\\al\\kick.wav\"\\n"; return 2; }
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (5);
-    std::cout << "Diagnostico interno del detector: segundo golpe al 85%, gap 42 ms.\n";
-    std::cout << "Sensibilidades 5, 8 y 10. Resta 0.90. Rearme 1.5x / 8 ms / 2 ms.\n";
+    std::cout << "Barrido de resta espectral: segundo golpe al 85%, gap 42 ms.\\n";
+    std::cout << "Rearme fijo: 1.5x / 8 ms / 2 ms. Sensibilidades 5, 8 y 10.\\n";
     const double sensitivities[] = { 5.0, 8.0, 10.0 };
+    const double subtractionAmounts[] = { 0.0, 0.25, 0.50, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90 };
+    auto className = [] (int c) -> const char*
+    {
+        switch (c) { case pb::Kick: return "KICK"; case pb::Snare: return "SNARE"; case pb::Toms: return "TOMS"; case pb::Hat: return "HAT"; case pb::Cym: return "CYM"; default: return "?"; }
+    };
     for (double sens : sensitivities)
     {
-        const double thresholdRatio = 3.0 - 1.4 * sens / 10.0;
-        const Result isolated = run (src, -1, 1.0, 0.0, sens, 8.0, 2.0, 1.5, 0.90);
-        const Result test = run (src, 42, 0.85, 0.0, sens, 8.0, 2.0, 1.5, 0.90);
-        std::cout << "\n=== SENSIBILIDAD " << sens << " | UMBRAL RATIO " << thresholdRatio << " ===\n";
-        std::cout << "Aislado: " << isolated.rows.size() << " onset(s). Segundo al 85%, gap 42 ms: "
-                  << test.rows.size() << " onset(s).\n";
-        std::cout << "Tiempo(ms)\tEnv\tBase\tEnv/Base\tMargenTrigger\tMargenRearme\tBanda\tArmado\tDisarm(ms)\tEstable(ms)\tOnset\tAceptado\tBajoRearme";
-        for (int band = 0; band < pb::kBands; ++band) std::cout << "\tR" << band << "\tM" << band;
-        std::cout << '\n';
-        std::cout << "Clasificacion de eventos (tiempo onset -> clase/tiempo hit):\n";
-        for (size_t i = 0; i < test.rows.size(); ++i)
+        std::cout << "\\n=== SENSIBILIDAD " << sens << " ===\\n";
+        std::cout << "Resta\\tAislados\\tOnsets\\tEvento2(ms)\\tKick\\tSnare\\tTom\\tHits\\n";
+        for (double amount : subtractionAmounts)
         {
-            const auto& d = test.rows[i];
-            std::cout << "  onset " << test.onsetMs[i]
-                      << " ms | PkRatio=" << d[1] << " PtRatio=" << d[2]
-                      << " PsRatio=" << d[3] << " centroid=" << d[4]
-                      << " lowShare=" << d[5] << " airShare=" << d[6]
-                      << " KickScore=" << d[7] << " SnareScore=" << d[8]
-                      << " TomScore=" << d[9] << " HatScore=" << d[10]
-                      << " CymScore=" << d[11] << " RMS=" << d[12]
-                      << " f0=" << d[13] << " Hz\n";
-        }
-        for (const auto& h : test.allHits)
-            std::cout << "  hit " << h.first << " ms | clase=" << h.second << "\n";
-        for (const auto& d : test.detectorTrace)
-        {
-            if (d.timeMs < 40.0 || d.timeMs > 48.0) continue;
-            std::cout << d.timeMs << '\t' << d.env << '\t' << d.base << '\t' << d.ratio << '\t'
-                      << d.triggerMargin << '\t' << d.rearmMargin << '\t' << d.band << '\t'
-                      << (d.armed ? 1 : 0) << '\t' << (1000.0 * d.disarmedSamples / src.sampleRate) << '\t'
-                      << (1000.0 * d.rearmCount / src.sampleRate) << '\t' << (d.onset ? 1 : 0) << '\t' << (d.accepted ? 1 : 0) << '\t'
-                      << (d.belowRearm ? 1 : 0);
-            for (int band = 0; band < pb::kBands; ++band)
-                std::cout << '\t' << d.bandRatio[(size_t) band] << '\t' << d.bandTriggerMargin[(size_t) band];
-            std::cout << '\n';
+            const Result isolated = run (src, -1, 1.0, 0.0, sens, 8.0, 2.0, 1.5, amount);
+            const Result test = run (src, 42, 0.85, 0.0, sens, 8.0, 2.0, 1.5, amount);
+            std::cout << amount << '\\t' << isolated.rows.size() << '\\t' << test.rows.size() << '\\t';
+            if (test.rows.size() > 1)
+            {
+                const auto& d = test.rows[1];
+                std::cout << test.onsetMs[1] << '\\t' << d[7] << '\\t' << d[8] << '\\t' << d[9] << '\\t';
+            }
+            else std::cout << "-\\t-\\t-\\t-\\t";
+            if (test.allHits.empty()) std::cout << "-";
+            else
+                for (size_t i = 0; i < test.allHits.size(); ++i)
+                {
+                    if (i) std::cout << ",";
+                    std::cout << className (test.allHits[i].second) << "@" << test.allHits[i].first;
+                }
+            std::cout << '\\n';
         }
     }
     return 0;
