@@ -136,7 +136,7 @@ public:
         double timeMs = 0.0, env = 0.0, base = 0.0, ratio = 0.0;
         double triggerMargin = 0.0, rearmMargin = 0.0;
         int band = 0, disarmedSamples = 0, rearmCount = 0;
-        bool armed = false, onset = false, belowRearm = false;
+        bool armed = false, onset = false, accepted = false, belowRearm = false;
     };
     bool debugDisablePreviousSubtraction = false; // solo para pruebas del clasificador
     double debugRearmMinMs = 8.0;
@@ -274,7 +274,7 @@ public:
                 const int b = diagnosticBand;
                 debugDetector.push_back ({ 1000.0 * t / fs, env[b], base[b],
                     env[b] / std::max (1.0e-12, base[b]), bestTriggerMargin, bestRearmMargin,
-                    b, disarmedSamples, rearmCount, detectorArmed, onset, belowRearmLevel });
+                    b, disarmedSamples, rearmCount, detectorArmed, onset, (wasArmed && onset), belowRearmLevel });
             }
 #endif
             for (int k = 0; k < nCaps;)
