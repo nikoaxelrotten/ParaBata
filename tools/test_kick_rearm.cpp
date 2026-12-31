@@ -119,10 +119,10 @@ int main (int argc, char** argv)
     Wav src;
     if (!readWav (argv[1], src)) return 1;
     std::cout << std::fixed << std::setprecision (2);
-    std::cout << "Comparacion de resta espectral sobre el mismo one-shot.\n";
-    std::cout << "0.00 = sin resta; 0.90 = resta original. Rearme fijo: 1.5x, 8 ms, 2 ms.\n";
-    const double amounts[] = { 0.0, 0.25, 0.50, 0.70, 0.90 };
-    const int gaps[] = { -1, 38, 40, 42, 44 };
+    std::cout << "Barrido fino de resta espectral sobre el mismo one-shot.\n";
+    std::cout << "0.00 = sin resta; 0.90 = resta original. Rearme fijo: 1.5x, 8 ms, 2 ms.\nSe amplia el rango de separaciones y se informa la clase por los scores de cada onset.\n";
+    const double amounts[] = { 0.0, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.75, 0.80, 0.85, 0.90 };
+    const int gaps[] = { -1, 38, 40, 42, 44, 46, 50, 60 };
     static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
     std::cout << "\nResta\tGap\tOnset\tClase\tKickScore\tSnareScore\tLowShare\tPkRatio\tPtRatio\tPsRatio\tf0\tRMS\n";
     for (double amount : amounts)
@@ -137,7 +137,7 @@ int main (int argc, char** argv)
         for (size_t i = 0; i < x.rows.size(); ++i)
         {
             const auto& d = x.rows[i];
-            const char* cls = i < x.allHits.size() ? names[x.allHits[i].second] : "SIN_DISPARO";
+            const double scores[] = { d[7], d[8], d[9], d[10], d[11] };\n            int best = 0; for (int c = 1; c < 5; ++c) if (scores[c] > scores[best]) best = c;\n            const char* cls = scores[best] >= 0.35 ? names[best] : "SIN_DISPARO";
             std::cout << amount << '\t' << (gap < 0 ? 0 : gap) << '\t'
                       << (1000.0 * d[0] / src.sampleRate) << '\t' << cls << '\t'
                       << d[7] << '\t' << d[8] << '\t' << d[5] << '\t'
