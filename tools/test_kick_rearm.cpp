@@ -69,7 +69,7 @@ bool readWav (const std::string& path, Wav& w)
     for (size_t i = 0; i < frames; ++i) { const size_t p = dataStart + i * align; w.left[i] = decode(p); w.right[i] = channels > 1 ? decode(p + bytes) : w.left[i]; }
     return true;
 }
-struct Result { int onsets = 0, kicks = 0; std::vector<double> onsetMs, hitMs; };
+struct Result { int onsets = 0, kicks = 0; std::vector<double> onsetMs, hitMs; std::vector<std::array<double, 14>> rows; std::vector<std::pair<double, int>> allHits; };
 Result run (const Wav& src, int gapMs)
 {
     const int gap = gapMs < 0 ? 0 : (int)std::lround (gapMs * 0.001 * src.sampleRate);
@@ -95,10 +95,14 @@ Result run (const Wav& src, int gapMs)
         int count = 0;
         sep.process (l.data() + start, r.data() + start, n, outLp, outRp, params, hits, count);
         for (int h = 0; h < count; ++h)
-            if (hits[h].cls == pb::Kick) { ++result.kicks; result.hitMs.push_back (1000.0 * (absolute + hits[h].offset) / src.sampleRate); }
+        {
+            const double hitTime = 1000.0 * (absolute + hits[h].offset) / src.sampleRate;
+            result.allHits.push_back ({ hitTime, hits[h].cls });
+            if (hits[h].cls == pb::Kick) { ++result.kicks; result.hitMs.push_back (hitTime); }
+        }
         absolute += n;
     }
-    for (const auto& d : sep.debug) result.onsetMs.push_back (1000.0 * d[0] / src.sampleRate);
+    for (const auto& d : sep.debug) { result.onsetMs.push_back (1000.0 * d[0] / src.sampleRate); result.rows.push_back (d); }
     result.onsets = (int)result.onsetMs.size();
     return result;
 }
@@ -113,14 +117,20 @@ int main (int argc, char** argv)
     std::cout << "Se superponen dos copias identicas del mismo golpe, sin alterar el audio fuente.\n";
     std::cout << "Gap = separacion entre comienzos de las copias. El caso AISLADO mide solo la primera.\n\n";
     const int gaps[] = { -1, 12, 16, 20, 25, 30, 35, 40, 50, 60, 80 };
-    std::cout << "Caso\tGap(ms)\tOnsets\tKICKs\tOnsets detectados (ms)\tDisparos KICK (ms)\n";
+    std::cout << "Caso\tGap(ms)\tOnsets\tKICKs\tOnsets detectados (ms)\tKickScore (RMS)\tTodos los disparos (ms:clase)\n";
     for (int gap : gaps)
     {
         const Result x = run (src, gap);
         std::cout << (gap < 0 ? "Aislado" : "Doble") << '\t' << (gap < 0 ? 0 : gap) << '\t' << x.onsets << '\t' << x.kicks << '\t';
         for (size_t i = 0; i < x.onsetMs.size(); ++i) std::cout << (i ? ", " : "") << x.onsetMs[i];
         std::cout << '\t';
-        for (size_t i = 0; i < x.hitMs.size(); ++i) std::cout << (i ? ", " : "") << x.hitMs[i];
+        for (size_t i = 0; i < x.rows.size(); ++i) std::cout << (i ? ", " : "") << x.rows[i][7] << " (" << x.rows[i][12] << ")";
+        std::cout << '\t';
+        for (size_t i = 0; i < x.allHits.size(); ++i)
+        {
+            static const char* names[] = { "KICK", "SNARE", "TOMS", "HAT", "CYM" };
+            std::cout << (i ? ", " : "") << x.allHits[i].first << ":" << names[x.allHits[i].second];
+        }
         std::cout << '\n';
     }
     return 0;
