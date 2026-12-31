@@ -380,7 +380,11 @@ private:
             const double floorPower = (k < k95 ? debugSubtractionFloor * p1 : 0.0);
             const double power = std::max (floorPower, p1 - debugPreviousSubtractionAmount * p0);
 #else
-            const double power = std::max (0.0, p1 - 0.9 * p0);
+            // Preserve a small fraction of current kick-band energy when subtracting
+            // the previous window. This prevents overlapping low-frequency hits from
+            // losing their kick identity; other bands retain the original subtraction.
+            const double floorPower = (k < k95 ? 0.01 * p1 : 0.0);
+            const double power = std::max (floorPower, p1 - 0.9 * p0);
 #endif
             mag[k] = std::sqrt (power);
         }
