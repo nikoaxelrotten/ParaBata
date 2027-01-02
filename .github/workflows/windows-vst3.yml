@@ -1,0 +1,50 @@
+name: Windows VST3 build
+
+on:
+  push:
+    branches:
+      - main
+      - debug/duplicate-kick
+      - fix/windows-vst3-clean-build
+  pull_request:
+    branches:
+      - main
+      - debug/duplicate-kick
+
+permissions:
+  contents: read
+
+jobs:
+  build-vst3:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Configure x64 Release build
+        run: cmake -S . -B build-ci -G "Visual Studio 17 2022" -A x64
+
+      - name: Build VST3
+        run: cmake --build build-ci --config Release --target ParaBata_VST3 --parallel
+
+      - name: Verify VST3 binary exists
+        shell: pwsh
+        run: |
+          $bundle = Join-Path $PWD "build-ci/ParaBata_artefacts/Release/VST3/ParaBata.vst3"
+          $binary = Join-Path $bundle "Contents/x86_64-win/ParaBata.vst3"
+          if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) {
+            Write-Error "VST3 binary not found at $binary"
+          }
+          $item = Get-Item -LiteralPath $binary
+          if ($item.Length -lt 100000) {
+            Write-Error "VST3 binary is unexpectedly small ($($item.Length) bytes)"
+          }
+          Write-Host "Verified VST3 binary: $($item.FullName) ($($item.Length) bytes)"
+
+      - name: Upload VST3 bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ParaBata-Windows-x64-VST3
+          path: build-ci/ParaBata_artefacts/Release/VST3/ParaBata.vst3/
+          if-no-files-found: error
